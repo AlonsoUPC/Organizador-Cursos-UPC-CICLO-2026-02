@@ -1,0 +1,2747 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mi Organizador de Cursos</title>
+<script type="module">
+  // anime.js 4.x is an ES module with named exports (no global window.anime).
+  // Load it, then expose a small v3-style shim as window.__anime so the app can
+  // call A({targets, ...}) and A.stagger(...) regardless. If the import fails,
+  // the app still works fully — animations are simply skipped.
+  try {
+    const mod = await import('https://artifactcdn.diabrowser.engineering/ajax/libs/animejs/anime.min.js');
+    const animate = mod.animate || (mod.default && mod.default.animate);
+    const stagger = mod.stagger || (mod.default && mod.default.stagger);
+    if (animate) {
+      const A = (opts) => {
+        const { targets, ...rest } = opts || {};
+        return animate(targets, rest);
+      };
+      A.stagger = stagger || (() => 0);
+      window.__anime = A;
+    }
+  } catch (e) {
+    console.warn('anime.js no disponible, se omiten animaciones', e);
+  } finally {
+    window.dispatchEvent(new Event('anime-ready'));
+  }
+</script>
+<style>
+  :root {
+    --ink: #17172b;
+    --paper: #f2ede3;
+    --card: #fffdf7;
+    --line: #ded7c7;
+    --accent: #ff5436;
+    --accent-2: #2f6fb0;
+    --gold: #e0a520;
+    --shadow: rgba(23,23,43,0.12);
+    --mon: #ff5436;
+    --tue: #2f6fb0;
+    --wed: #5fa350;
+    --thu: #e0a520;
+    --fri: #9d4edd;
+    --sat: #f77f00;
+    --sun: #e5566f;
+  }
+
+  [data-theme="dark"] {
+    --ink: #f2f0ea;
+    --paper: #12121c;
+    --card: #1e1e2e;
+    --line: #34344a;
+    --accent: #ff6b52;
+    --accent-2: #6ba8e0;
+    --gold: #f0be4a;
+    --shadow: rgba(0,0,0,0.5);
+  }
+  [data-theme="dark"] .form-card .hint,
+  [data-theme="dark"] .stat .lbl,
+  [data-theme="dark"] .day-head .count,
+  [data-theme="dark"] #statusLine,
+  [data-theme="dark"] .cal .timelabel { color: #9a97a8 !important; }
+  [data-theme="dark"] .sub { color: #b0adbe; }
+  [data-theme="dark"] input,
+  [data-theme="dark"] select,
+  [data-theme="dark"] textarea,
+  [data-theme="dark"] .day-chip,
+  [data-theme="dark"] .mini-btn { background: #26263a; color: var(--ink); }
+  [data-theme="dark"] tbody tr:hover { background: #26263a; }
+  [data-theme="dark"] .blob { mix-blend-mode: screen; opacity: 0.35; }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body { transition: background-color 0.4s ease, color 0.4s ease; }
+
+  body {
+    font-family: 'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', Georgia, serif;
+    background: var(--paper);
+    color: var(--ink);
+    line-height: 1.5;
+    min-height: 100vh;
+    padding: 32px 20px 80px;
+    position: relative;
+    overflow-x: hidden;
+  }
+
+  /* animated aurora background */
+  .aurora {
+    position: fixed; inset: 0; z-index: -2; overflow: hidden; pointer-events: none;
+  }
+  .blob {
+    position: absolute; border-radius: 50%; filter: blur(70px); opacity: 0.28;
+    mix-blend-mode: multiply;
+  }
+  .blob.b1 { width: 460px; height: 460px; background: #ff5436; top: -120px; left: -80px; }
+  .blob.b2 { width: 520px; height: 520px; background: #2f6fb0; bottom: -160px; right: -100px; }
+  .blob.b3 { width: 380px; height: 380px; background: #e0a520; top: 40%; left: 55%; }
+  /* subtle grain grid */
+  .aurora::after {
+    content:''; position:absolute; inset:0;
+    background-image: linear-gradient(rgba(23,23,43,0.03) 1px, transparent 1px),
+                      linear-gradient(90deg, rgba(23,23,43,0.03) 1px, transparent 1px);
+    background-size: 42px 42px;
+  }
+
+  .wrap { max-width: 1180px; margin: 0 auto; position: relative; z-index: 1; }
+
+  /* Header */
+  header.masthead {
+    border-bottom: 3px double var(--ink);
+    padding-bottom: 18px;
+    margin-bottom: 28px;
+    text-align: center;
+    position: relative;
+  }
+  .theme-toggle {
+    position: absolute; top: 0; right: 0;
+    width: 42px; height: 42px; border-radius: 50%;
+    border: 1px solid var(--line); background: var(--card);
+    cursor: pointer; font-size: 19px; line-height: 1;
+    box-shadow: 2px 2px 0 var(--shadow);
+    transition: transform 0.3s cubic-bezier(.34,1.56,.64,1), box-shadow 0.2s;
+  }
+  .theme-toggle:hover { transform: rotate(-25deg) scale(1.1); box-shadow: 3px 3px 0 var(--shadow); }
+  .theme-toggle:active { transform: scale(0.9); }
+  .kicker {
+    font-family: 'Helvetica Neue', Arial, sans-serif;
+    text-transform: uppercase;
+    letter-spacing: 0.42em;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--accent);
+    margin-bottom: 8px;
+  }
+  h1 {
+    font-size: clamp(34px, 6vw, 60px);
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    line-height: 0.98;
+    perspective: 600px;
+  }
+  h1 .ch {
+    display: inline-block;
+    will-change: transform, opacity;
+  }
+  .sub {
+    font-style: italic;
+    color: #6b6456;
+    margin-top: 8px;
+    font-size: 15px;
+  }
+
+  /* Layout */
+  .grid {
+    display: grid;
+    grid-template-columns: minmax(0, 340px) minmax(0, 1fr);
+    gap: 28px;
+    align-items: start;
+  }
+  @media (max-width: 820px) {
+    .grid { grid-template-columns: 1fr; }
+  }
+
+  /* Form card */
+  .form-card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 24px 22px;
+    box-shadow: 6px 6px 0 var(--shadow);
+    position: sticky;
+    top: 20px;
+    transition: box-shadow 0.25s, transform 0.25s;
+  }
+  .form-card:hover { box-shadow: 9px 9px 0 var(--shadow); transform: translate(-1px,-1px); }
+  .form-card h2 {
+    font-size: 22px;
+    margin-bottom: 4px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .form-card h2 .plus { display:inline-block; transition: transform 0.4s cubic-bezier(.34,1.56,.64,1); }
+  .form-card:hover h2 .plus { transform: rotate(90deg) scale(1.15); }
+  .form-card .hint {
+    font-size: 13px;
+    color: #857e70;
+    font-style: italic;
+    margin-bottom: 18px;
+  }
+  label {
+    display: block;
+    font-family: 'Helvetica Neue', Arial, sans-serif;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    font-weight: 700;
+    color: var(--accent-2);
+    margin-bottom: 5px;
+    margin-top: 14px;
+  }
+  input, select, textarea {
+    width: 100%;
+    padding: 10px 11px;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    background: #fffefb;
+    font-family: inherit;
+    font-size: 14px;
+    color: var(--ink);
+    transition: border-color 0.2s, box-shadow 0.2s, transform 0.2s;
+  }
+  input:focus, select:focus, textarea:focus {
+    outline: none;
+    border-color: var(--accent-2);
+    box-shadow: 0 0 0 3px rgba(47,111,176,0.14);
+    transform: translateY(-1px);
+  }
+  .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .days-pick {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 6px;
+  }
+  .day-chip {
+    font-family: 'Helvetica Neue', Arial, sans-serif;
+    font-size: 12px;
+    font-weight: 700;
+    padding: 7px 11px;
+    border: 1px solid var(--line);
+    border-radius: 20px;
+    cursor: pointer;
+    user-select: none;
+    background: #fff;
+    transition: all 0.18s cubic-bezier(.34,1.56,.64,1);
+  }
+  .day-chip:hover { transform: translateY(-2px); border-color: var(--accent-2); }
+  .day-chip.on {
+    background: var(--ink);
+    color: #fff;
+    border-color: var(--ink);
+    transform: scale(1.06);
+  }
+  .color-pick { display: flex; gap: 8px; margin-top: 6px; }
+  .swatch {
+    width: 26px; height: 26px; border-radius: 50%;
+    cursor: pointer; border: 2px solid transparent;
+    transition: transform 0.15s cubic-bezier(.34,1.56,.64,1);
+  }
+  .swatch:hover { transform: scale(1.25) rotate(8deg); }
+  .swatch.on { border-color: var(--ink); transform: scale(1.18); }
+
+  button.submit {
+    margin-top: 22px;
+    width: 100%;
+    padding: 13px;
+    background: var(--accent);
+    color: #fff;
+    border: none;
+    border-radius: 4px;
+    font-family: 'Helvetica Neue', Arial, sans-serif;
+    font-size: 14px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    cursor: pointer;
+    box-shadow: 3px 3px 0 var(--ink);
+    transition: transform 0.1s, box-shadow 0.1s, background 0.2s;
+    position: relative;
+    overflow: hidden;
+  }
+  button.submit:hover { transform: translate(-1px,-1px); box-shadow: 5px 5px 0 var(--ink); }
+  button.submit:active { transform: translate(2px,2px); box-shadow: 1px 1px 0 var(--ink); }
+  /* ripple */
+  .ripple { position:absolute; border-radius:50%; background:rgba(255,255,255,0.55); transform:scale(0); pointer-events:none; }
+
+  .editing-note {
+    font-family: 'Helvetica Neue', Arial, sans-serif;
+    font-size: 12px;
+    color: var(--gold);
+    font-weight: 700;
+    margin-top: 8px;
+    text-align: center;
+    display: none;
+  }
+  button.cancel-edit {
+    display: none;
+    width: 100%;
+    margin-top: 8px;
+    padding: 8px;
+    background: transparent;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    font-family: 'Helvetica Neue', Arial, sans-serif;
+    font-size: 12px;
+    cursor: pointer;
+    color: #857e70;
+    transition: background 0.2s;
+  }
+  button.cancel-edit:hover { background: #f3efe6; }
+
+  /* Syllabus upload */
+  .syllabus-drop {
+    border: 1.5px dashed var(--line);
+    border-radius: 6px;
+    padding: 14px 12px;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color 0.2s, background 0.2s;
+    margin-top: 4px;
+  }
+  .syllabus-drop:hover, .syllabus-drop.drag { border-color: var(--accent-2); background: rgba(47,111,176,0.05); }
+  .sd-idle { display: flex; flex-direction: column; gap: 3px; align-items: center; font-size: 13px; color: #857e70; }
+  .sd-idle b { color: var(--accent-2); }
+  .sd-icon { font-size: 22px; }
+  .sd-note { font-size: 11px; font-style: italic; opacity: 0.8; }
+  .sd-file { display: flex; align-items: center; gap: 8px; justify-content: center; font-size: 13px; }
+  .sd-name { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 190px; }
+  .sd-clear {
+    background: none; border: none; cursor: pointer; color: var(--accent);
+    font-weight: 700; font-size: 14px; padding: 2px 6px; border-radius: 4px;
+  }
+  .sd-clear:hover { background: rgba(255,84,54,0.12); }
+  .sd-status {
+    font-family: 'Helvetica Neue', Arial, sans-serif;
+    font-size: 11.5px; font-weight: 700; margin-top: 8px; display: none;
+  }
+  .sd-status.show { display: block; }
+  .sd-status.ok { color: var(--wed); }
+  .sd-status.warn { color: var(--gold); }
+  .sd-status.err { color: var(--accent); }
+  .sd-status.load { color: var(--accent-2); }
+
+  /* Pegar texto del sílabo */
+  .paste-row { margin-top: 8px; text-align: center; }
+  .paste-toggle {
+    background: none; border: none; cursor: pointer;
+    font-family: 'Helvetica Neue', Arial, sans-serif; font-size: 12px; font-weight: 700;
+    color: var(--accent-2); padding: 4px; text-decoration: underline; text-underline-offset: 2px;
+  }
+  .paste-toggle:hover { color: var(--accent); }
+  .paste-box { margin-top: 8px; }
+  .paste-box textarea { resize: vertical; min-height: 90px; font-size: 13px; }
+  .paste-actions { display: flex; gap: 8px; margin-top: 8px; }
+
+  /* Suggested dates panel */
+  .sug-dates {
+    background: rgba(224,165,32,0.10);
+    border: 1px solid var(--gold);
+    border-radius: 6px;
+    padding: 12px;
+    margin-top: 12px;
+  }
+  .sug-dates h4 {
+    font-family: 'Helvetica Neue', Arial, sans-serif; font-size: 12px;
+    text-transform: uppercase; letter-spacing: 0.06em; color: var(--gold);
+    margin-bottom: 8px;
+  }
+  .sug-item {
+    display: flex; align-items: center; gap: 8px; font-size: 12.5px;
+    padding: 5px 0; border-top: 1px solid rgba(224,165,32,0.3);
+  }
+  .sug-item:first-of-type { border-top: none; }
+  .sug-item input[type=checkbox] { width: auto; margin: 0; }
+  .sug-item .sug-when { font-variant-numeric: tabular-nums; font-weight: 700; white-space: nowrap; }
+  .sug-item .sug-what { flex: 1; color: #6b6456; }
+  [data-theme="dark"] .sug-item .sug-what { color: #b0adbe; }
+
+  /* Course syllabus / dates chips in table */
+  .row-extras { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
+  .chip-link {
+    font-family: 'Helvetica Neue', Arial, sans-serif; font-size: 10.5px; font-weight: 700;
+    padding: 2px 7px; border-radius: 20px; text-decoration: none;
+    background: rgba(47,111,176,0.12); color: var(--accent-2); cursor: pointer;
+    border: none;
+  }
+  .chip-link.dates { background: rgba(224,165,32,0.15); color: var(--gold); }
+  .chip-link:hover { filter: brightness(0.92); }
+
+  /* Upcoming syllabus dates */
+  .upcoming {
+    background: var(--card); border: 1px solid var(--line);
+    border-left: 4px solid var(--gold);
+    border-radius: 6px; padding: 12px 14px; margin-bottom: 18px;
+  }
+  .upcoming h4 {
+    font-family: 'Helvetica Neue', Arial, sans-serif; font-size: 12px;
+    text-transform: uppercase; letter-spacing: 0.06em; color: var(--gold); margin-bottom: 8px;
+  }
+  .up-item {
+    display: flex; align-items: baseline; gap: 10px; font-size: 13px;
+    padding: 4px 0; border-top: 1px solid var(--line);
+  }
+  .up-item:first-of-type { border-top: none; }
+  .up-when { font-variant-numeric: tabular-nums; font-weight: 800; white-space: nowrap; min-width: 84px; }
+  .up-in { font-family:'Helvetica Neue',Arial,sans-serif; font-size: 11px; font-weight:700; padding: 1px 7px; border-radius: 20px; white-space: nowrap; }
+  .up-in.soon { background: rgba(255,84,54,0.14); color: var(--accent); }
+  .up-in.later { background: rgba(47,111,176,0.12); color: var(--accent-2); }
+  .up-what { flex: 1; }
+  .up-course { color: #857e70; font-style: italic; }
+  [data-theme="dark"] .up-course { color: #9a97a8; }
+
+  /* ===== Matrícula ===== */
+  .enroll-intro {
+    background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--accent-2);
+    border-radius: 6px; padding: 14px 16px; margin-bottom: 20px; font-size: 14px;
+  }
+  .enroll-intro b { color: var(--accent-2); }
+  .enroll-sec { margin-bottom: 26px; }
+  .enroll-sec h3 {
+    font-size: 19px; font-weight: 800; margin-bottom: 12px;
+    display: flex; align-items: center; gap: 8px;
+  }
+  /* Timeline de etapas */
+  .stage {
+    display: grid; grid-template-columns: 40px 1fr auto; gap: 12px; align-items: center;
+    background: var(--card); border: 1px solid var(--line); border-radius: 6px;
+    padding: 11px 14px; margin-bottom: 8px; position: relative;
+    transition: transform 0.15s, box-shadow 0.15s;
+  }
+  .stage:hover { transform: translateX(3px); }
+  .stage.done { opacity: 0.6; }
+  .stage.current { border-color: var(--accent); border-left: 4px solid var(--accent); box-shadow: 0 4px 14px rgba(255,84,54,0.15); }
+  .stage-num {
+    width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center;
+    font-family: 'Helvetica Neue', Arial, sans-serif; font-weight: 800; font-size: 15px;
+    background: var(--ink); color: #fff;
+  }
+  .stage.done .stage-num { background: var(--wed); }
+  .stage.current .stage-num { background: var(--accent); animation: pulse 1.8s infinite; }
+  @keyframes pulse { 0%,100%{ box-shadow:0 0 0 0 rgba(255,84,54,0.5);} 50%{ box-shadow:0 0 0 7px rgba(255,84,54,0);} }
+  .stage-body .stage-name { font-weight: 700; font-size: 14px; }
+  .stage-body .stage-sub { font-size: 12px; color: #857e70; font-family:'Helvetica Neue',Arial,sans-serif; }
+  [data-theme="dark"] .stage-body .stage-sub { color:#9a97a8; }
+  .stage-when { font-variant-numeric: tabular-nums; font-weight: 800; font-size: 13px; white-space: nowrap; text-align: right; }
+  .stage-flag {
+    font-family:'Helvetica Neue',Arial,sans-serif; font-size:10px; font-weight:800; text-transform:uppercase;
+    letter-spacing:0.04em; padding:2px 8px; border-radius:20px; margin-top:3px; display:inline-block;
+  }
+  .stage-flag.now { background: rgba(255,84,54,0.15); color: var(--accent); }
+  .stage-flag.next { background: rgba(47,111,176,0.14); color: var(--accent-2); }
+  .stage-flag.past { background: rgba(95,163,80,0.16); color: var(--wed); }
+
+  /* Checklist requisitos */
+  .req {
+    display: flex; align-items: flex-start; gap: 11px;
+    background: var(--card); border: 1px solid var(--line); border-radius: 6px;
+    padding: 12px 14px; margin-bottom: 8px;
+  }
+  .req input[type=checkbox] { width: auto; margin: 3px 0 0; transform: scale(1.25); cursor: pointer; accent-color: var(--wed); }
+  .req-body { flex: 1; min-width: 0; }
+  .req-title { font-weight: 700; font-size: 14px; }
+  .req.checked .req-title { text-decoration: line-through; color: #857e70; }
+  .req-desc { font-size: 12.5px; color: #6b6456; margin-top: 2px; }
+  [data-theme="dark"] .req-desc { color: #b0adbe; }
+  .req-link {
+    display: inline-block; margin-top: 6px; font-family:'Helvetica Neue',Arial,sans-serif;
+    font-size: 11.5px; font-weight: 700; color: var(--accent-2); text-decoration: none;
+    padding: 3px 10px; border: 1px solid var(--accent-2); border-radius: 20px;
+  }
+  .req-link:hover { background: var(--accent-2); color: #fff; }
+  /* Guías */
+  .guide-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px,1fr)); gap: 8px; }
+  .guide {
+    display: flex; align-items: center; gap: 8px; font-size: 13px; text-decoration: none; color: var(--ink);
+    background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px;
+    transition: transform 0.15s, border-color 0.15s;
+  }
+  .guide:hover { transform: translateY(-2px); border-color: var(--accent-2); }
+  .guide .g-ico { font-size: 16px; }
+  /* Guías paso a paso (details/summary) */
+  .howto {
+    background: var(--card); border: 1px solid var(--line); border-radius: 6px;
+    margin-bottom: 8px; overflow: hidden;
+  }
+  .howto summary {
+    list-style: none; cursor: pointer; padding: 12px 14px; font-weight: 700; font-size: 14px;
+    display: flex; align-items: center; gap: 9px; user-select: none;
+  }
+  .howto summary::-webkit-details-marker { display: none; }
+  .howto .ht-ico { font-size: 17px; }
+  .howto .ht-caret { margin-left: auto; transition: transform 0.2s; color: var(--accent-2); font-size: 12px; }
+  .howto[open] .ht-caret { transform: rotate(90deg); }
+  .howto[open] summary { border-bottom: 1px solid var(--line); }
+  .ht-body { padding: 12px 16px 14px; }
+  .ht-note {
+    background: rgba(224,165,32,0.12); border-radius: 5px; padding: 8px 10px;
+    font-size: 12.5px; color: #6b6456; margin-bottom: 10px;
+  }
+  [data-theme="dark"] .ht-note { color: #cfc9bb; }
+  .ht-steps { margin: 0; padding-left: 20px; }
+  .ht-steps li { font-size: 13.5px; margin-bottom: 7px; line-height: 1.45; }
+  .ht-steps li::marker { color: var(--accent); font-weight: 800; }
+  /* Carga resumen */
+  .load-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px,1fr)); gap: 10px; margin-bottom: 10px; }
+  .load-card { background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 12px; text-align: center; }
+  .load-card .n { font-size: 26px; font-weight: 800; }
+  .load-card .l { font-family:'Helvetica Neue',Arial,sans-serif; font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: #857e70; font-weight: 700; margin-top: 4px; }
+  .clash-warn { background: rgba(255,84,54,0.10); border: 1px solid var(--accent); border-radius: 6px; padding: 10px 12px; font-size: 13px; color: var(--accent); font-weight: 700; }
+  .clash-ok { background: rgba(95,163,80,0.10); border: 1px solid var(--wed); border-radius: 6px; padding: 10px 12px; font-size: 13px; color: var(--wed); font-weight: 700; }
+
+  /* ===== Notas ===== */
+  .grade-course {
+    background: var(--card); border: 1px solid var(--line); border-radius: 6px;
+    padding: 14px 16px; margin-bottom: 14px;
+  }
+  .grade-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
+  .grade-head .gc-name { font-weight: 800; font-size: 16px; flex: 1; }
+  .grade-head .gc-avg {
+    font-family:'Helvetica Neue',Arial,sans-serif; font-weight: 800; font-size: 15px;
+    padding: 3px 12px; border-radius: 20px;
+  }
+  .gc-avg.pass { background: rgba(95,163,80,0.15); color: var(--wed); }
+  .gc-avg.fail { background: rgba(255,84,54,0.14); color: var(--accent); }
+  .gc-avg.none { background: var(--line); color: #857e70; }
+  table.grade-tbl { width: 100%; border-collapse: collapse; }
+  table.grade-tbl th {
+    font-family:'Helvetica Neue',Arial,sans-serif; font-size: 10px; text-transform: uppercase;
+    letter-spacing: 0.06em; text-align: left; padding: 6px 8px; color: #857e70; font-weight: 700;
+  }
+  table.grade-tbl td { padding: 5px 8px; border-top: 1px solid var(--line); }
+  table.grade-tbl input {
+    width: 100%; padding: 6px 8px; font-size: 13px; text-align: center;
+  }
+  .grade-tbl .w-name input { text-align: left; }
+  .grade-add {
+    background: none; border: 1px dashed var(--line); border-radius: 5px; cursor: pointer;
+    font-family:'Helvetica Neue',Arial,sans-serif; font-size: 12px; font-weight: 700; color: var(--accent-2);
+    padding: 6px 12px; margin-top: 8px;
+  }
+  .grade-add:hover { background: rgba(47,111,176,0.06); }
+  .grade-del { background:none;border:none;cursor:pointer;color:var(--accent);opacity:0.6;font-size:14px; }
+  .grade-del:hover { opacity: 1; }
+  .grade-need {
+    font-size: 12.5px; color: #6b6456; margin-top: 8px; font-family:'Helvetica Neue',Arial,sans-serif;
+  }
+  [data-theme="dark"] .grade-need { color: #b0adbe; }
+  .grade-need b { color: var(--accent-2); }
+  .weight-warn { color: var(--accent); font-weight: 700; }
+  .grade-target {
+    display: flex; align-items: center; gap: 8px; font-size: 13px; margin-bottom: 14px;
+    font-family:'Helvetica Neue',Arial,sans-serif; font-weight: 700;
+  }
+  .grade-target input { width: 70px; text-align: center; }
+
+  /* ===== Armador de horarios ===== */
+  .builder-intro { font-size: 13.5px; color: #6b6456; margin-bottom: 14px; }
+  [data-theme="dark"] .builder-intro { color: #b0adbe; }
+  .plan-tabs { display: flex; gap: 6px; margin-bottom: 14px; flex-wrap: wrap; }
+  .plan-pill {
+    font-family:'Helvetica Neue',Arial,sans-serif; font-size: 12px; font-weight: 700;
+    padding: 6px 14px; border-radius: 20px; border: 1px solid var(--line); background: var(--card);
+    cursor: pointer;
+  }
+  .plan-pill.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .plan-pill.add { border-style: dashed; color: var(--accent-2); }
+  .bld-form { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr auto; gap: 8px; align-items: end; margin-bottom: 12px; }
+  @media (max-width: 640px){ .bld-form { grid-template-columns: 1fr 1fr; } }
+  .bld-form label { margin: 0 0 3px; }
+  .bld-form input { padding: 8px; font-size: 13px; }
+
+  /* Exportar / recordatorios */
+  .countdown-badge {
+    font-family:'Helvetica Neue',Arial,sans-serif; font-size: 10px; font-weight: 800;
+    padding: 1px 7px; border-radius: 20px; white-space: nowrap;
+    background: rgba(255,84,54,0.14); color: var(--accent);
+  }
+
+  /* ===== Vista Hoy ===== */
+  .today-hero {
+    background: var(--card); border: 1px solid var(--line); border-radius: 8px;
+    padding: 18px 20px; margin-bottom: 18px; border-left: 5px solid var(--accent);
+  }
+  .today-hero .th-date { font-family:'Helvetica Neue',Arial,sans-serif; font-size: 11px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--accent); font-weight: 800; }
+  .today-hero .th-main { font-size: 22px; font-weight: 800; margin-top: 4px; }
+  .today-hero .th-sub { font-size: 13.5px; color: #6b6456; margin-top: 4px; }
+  [data-theme="dark"] .today-hero .th-sub { color: #b0adbe; }
+  .today-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%,280px),1fr)); gap: 16px; }
+  .today-card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 15px 16px; min-width: 0; }
+  .today-card h3 { font-size: 15px; font-weight: 800; margin-bottom: 10px; display:flex; align-items:center; gap:7px; }
+  .tc-item { display:flex; align-items:baseline; gap:9px; padding:7px 0; border-top:1px solid var(--line); font-size:13px; }
+  .tc-item:first-of-type { border-top:none; }
+  .tc-time { font-variant-numeric: tabular-nums; font-weight:800; white-space:nowrap; min-width:74px; }
+  .tc-dot { width:9px;height:9px;border-radius:50%;flex:none;align-self:center; }
+  .tc-empty { color:#857e70; font-style:italic; font-size:12.5px; }
+  .tc-now { background: rgba(95,163,80,0.14); color: var(--wed); font-family:'Helvetica Neue',Arial,sans-serif; font-size:10px; font-weight:800; padding:1px 7px; border-radius:20px; }
+
+  /* ===== Tareas ===== */
+  .task-form { display:grid; grid-template-columns: 2fr 1.2fr 1fr auto; gap:8px; align-items:end; margin-bottom:14px; }
+  @media(max-width:640px){ .task-form{ grid-template-columns:1fr 1fr; } }
+  .task-form label{ margin:0 0 3px; }
+  .task-form input, .task-form select { padding:8px; font-size:13px; }
+  .task-group { margin-bottom:18px; }
+  .task-group h4 { font-family:'Helvetica Neue',Arial,sans-serif; font-size:12px; text-transform:uppercase; letter-spacing:.05em; color:#857e70; margin-bottom:7px; font-weight:800; }
+  .task { display:flex; align-items:center; gap:10px; background:var(--card); border:1px solid var(--line); border-radius:6px; padding:10px 13px; margin-bottom:7px; }
+  .task input[type=checkbox]{ width:auto; transform:scale(1.25); accent-color:var(--wed); cursor:pointer; }
+  .task.done .task-title{ text-decoration:line-through; color:#857e70; }
+  .task-title{ font-weight:700; font-size:13.5px; flex:1; min-width:0; }
+  .task-course{ font-family:'Helvetica Neue',Arial,sans-serif; font-size:10.5px; font-weight:700; padding:2px 8px; border-radius:20px; white-space:nowrap; }
+  .task-when{ font-variant-numeric:tabular-nums; font-size:12px; font-weight:700; white-space:nowrap; }
+  .task-del{ background:none;border:none;cursor:pointer;color:var(--accent);opacity:.55;font-size:14px; }
+  .task-del:hover{ opacity:1; }
+
+  /* ===== Asistencia ===== */
+  .att-course { background:var(--card); border:1px solid var(--line); border-radius:6px; padding:12px 15px; margin-bottom:10px; }
+  .att-head { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:8px; }
+  .att-name { font-weight:800; font-size:15px; flex:1; }
+  .att-ctrl { display:flex; align-items:center; gap:6px; }
+  .att-btn { width:30px;height:30px;border-radius:6px;border:1px solid var(--line);background:#fff;cursor:pointer;font-weight:800;font-size:15px;color:var(--ink); }
+  .att-btn:hover{ background:#fbf8f0; }
+  [data-theme="dark"] .att-btn{ background:#26263a; }
+  .att-count { font-variant-numeric:tabular-nums; font-weight:800; min-width:34px; text-align:center; }
+  .att-bar { height:8px; border-radius:5px; background:var(--line); overflow:hidden; margin-top:6px; }
+  .att-fill { height:100%; border-radius:5px; transition:width .3s; }
+  .att-msg { font-family:'Helvetica Neue',Arial,sans-serif; font-size:11.5px; font-weight:700; margin-top:6px; }
+  .att-msg.ok{ color:var(--wed); } .att-msg.warn{ color:var(--gold); } .att-msg.bad{ color:var(--accent); }
+
+  /* Main column */
+  .main-col { min-width: 0; }
+
+  /* Tabs */
+  .tabs {
+    display: flex;
+    gap: 4px;
+    margin-bottom: 18px;
+    border-bottom: 1px solid var(--line);
+    position: relative;
+  }
+  .tab {
+    font-family: 'Helvetica Neue', Arial, sans-serif;
+    font-size: 13px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    padding: 10px 16px;
+    cursor: pointer;
+    color: #857e70;
+    margin-bottom: -1px;
+    transition: color 0.2s;
+    position: relative;
+    z-index: 1;
+  }
+  .tab.on { color: var(--ink); }
+  .tab-underline {
+    position: absolute; bottom: -1px; height: 3px; background: var(--accent);
+    border-radius: 3px; transition: left 0.35s cubic-bezier(.34,1.3,.64,1), width 0.35s cubic-bezier(.34,1.3,.64,1);
+  }
+
+  /* Stats strip */
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0,1fr));
+    gap: 12px;
+    margin-bottom: 22px;
+  }
+  @media (max-width: 560px){ .stats { grid-template-columns: repeat(2,1fr);} }
+  .stat {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 14px 12px;
+    text-align: center;
+    transition: transform 0.2s, box-shadow 0.2s;
+    cursor: default;
+  }
+  .stat:hover { transform: translateY(-4px); box-shadow: 0 8px 18px rgba(23,23,43,0.10); }
+  .stat .num { font-size: 30px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+  .stat .lbl {
+    font-family: 'Helvetica Neue', Arial, sans-serif;
+    font-size: 10px; text-transform: uppercase; letter-spacing: 0.08em;
+    color: #857e70; margin-top: 6px; font-weight: 700;
+  }
+
+  /* Table view */
+  .day-block { margin-bottom: 26px; }
+  .day-head {
+    display: flex; align-items: center; gap: 10px;
+    margin-bottom: 8px;
+  }
+  .day-head .dot { width: 12px; height: 12px; border-radius: 50%; }
+  .day-head h3 { font-size: 20px; font-weight: 800; }
+  .day-head .count {
+    font-family: 'Helvetica Neue', Arial, sans-serif;
+    font-size: 11px; color: #857e70; font-weight: 700;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    overflow: hidden;
+  }
+  thead th {
+    font-family: 'Helvetica Neue', Arial, sans-serif;
+    font-size: 10px; text-transform: uppercase; letter-spacing: 0.08em;
+    text-align: left; padding: 9px 12px; color: #fff;
+    background: var(--ink);
+    font-weight: 700;
+  }
+  tbody td { padding: 11px 12px; border-top: 1px solid var(--line); font-size: 14px; vertical-align: top; }
+  tbody tr { transition: background 0.15s; }
+  tbody tr:hover { background: #fbf8f0; }
+  .course-name { font-weight: 700; }
+  .tag {
+    display: inline-block;
+    font-family: 'Helvetica Neue', Arial, sans-serif;
+    font-size: 11px; font-weight: 700;
+    padding: 2px 8px; border-radius: 20px;
+    background: rgba(47,111,176,0.12); color: var(--accent-2);
+  }
+  .time-cell { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .actions { white-space: nowrap; text-align: right; }
+  .icon-btn {
+    background: none; border: none; cursor: pointer;
+    font-size: 15px; padding: 2px 5px; opacity: 0.55;
+    transition: transform 0.15s, opacity 0.15s;
+  }
+  .icon-btn:hover { opacity: 1; transform: scale(1.3); }
+
+  .act-btn {
+    font-family: 'Helvetica Neue', Arial, sans-serif;
+    font-size: 11px; font-weight: 700;
+    padding: 5px 9px; margin: 1px; border-radius: 5px;
+    cursor: pointer; border: 1px solid var(--line);
+    background: #fff; color: var(--ink);
+    transition: transform 0.15s, background 0.18s, color 0.18s, border-color 0.18s;
+    white-space: nowrap;
+  }
+  [data-theme="dark"] .act-btn { background: #26263a; color: var(--ink); }
+  .act-btn:hover { transform: translateY(-2px); }
+  .act-btn.edit:hover { background: var(--accent-2); color: #fff; border-color: var(--accent-2); }
+  .act-btn.del:hover { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+  /* Calendar grid view */
+  .cal-wrap { overflow-x: auto; }
+  .cal {
+    display: grid;
+    grid-template-columns: 58px repeat(7, minmax(90px, 1fr));
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: var(--card);
+    min-width: 720px;
+    overflow: hidden;
+  }
+  .cal .cell { border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  .cal .colhead {
+    font-family: 'Helvetica Neue', Arial, sans-serif;
+    text-align: center; padding: 9px 4px; font-size: 12px; font-weight: 700;
+    text-transform: uppercase; letter-spacing: 0.04em;
+    background: var(--ink); color: #fff;
+  }
+  .cal .corner { background: var(--ink); }
+  .cal .timelabel {
+    font-family: 'Helvetica Neue', Arial, sans-serif;
+    font-size: 10px; color: #857e70; text-align: right;
+    padding: 4px 6px; font-variant-numeric: tabular-nums;
+  }
+  .cal .slot { position: relative; min-height: 40px; }
+  .evt {
+    position: absolute; left: 3px; right: 3px;
+    border-radius: 5px; padding: 3px 6px; overflow: hidden;
+    font-size: 11px; line-height: 1.25; color: #fff;
+    box-shadow: 0 2px 5px rgba(0,0,0,0.18);
+    will-change: transform, opacity;
+    transition: transform 0.18s, box-shadow 0.18s, filter 0.18s;
+    cursor: pointer;
+  }
+  .evt:hover { transform: scale(1.04); box-shadow: 0 5px 14px rgba(0,0,0,0.28); filter: saturate(1.15); z-index: 5; }
+  .evt b { display: block; font-size: 11px; font-weight: 700; }
+  .evt span { font-size: 10px; opacity: 0.92; font-family: 'Helvetica Neue', Arial, sans-serif; }
+
+  /* Empty state */
+  .empty { text-align: center; padding: 60px 20px; color: #857e70; }
+  .empty .big { font-size: 46px; margin-bottom: 12px; display:inline-block; }
+  .empty p { font-style: italic; }
+
+  .view { display: none; }
+  .view.on { display: block; }
+
+  .toolbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; gap: 12px; flex-wrap: wrap;}
+  .toolbar .right { display: flex; gap: 8px; }
+  .mini-btn {
+    font-family: 'Helvetica Neue', Arial, sans-serif;
+    font-size: 12px; font-weight: 700;
+    padding: 7px 12px; border: 1px solid var(--line);
+    background: #fff; border-radius: 4px; cursor: pointer;
+    color: var(--ink);
+    transition: background 0.18s, transform 0.15s;
+  }
+  .mini-btn:hover { background: #fbf8f0; transform: translateY(-2px); }
+
+  /* confetti canvas */
+  #confetti { position: fixed; inset:0; pointer-events:none; z-index: 99; }
+
+  /* toast */
+  #toast {
+    position: fixed; bottom: 70px; left: 50%; transform: translateX(-50%) translateY(20px);
+    background: var(--ink); color: #fff; padding: 11px 20px; border-radius: 30px;
+    font-family: 'Helvetica Neue', Arial, sans-serif; font-size: 13px; font-weight: 700;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.25); opacity: 0; pointer-events: none;
+    transition: opacity 0.3s, transform 0.3s; z-index: 100;
+  }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  @keyframes pop {
+    0% { transform: scale(0.6); opacity: 0; }
+    60% { transform: scale(1.08); }
+    100% { transform: scale(1); opacity: 1; }
+  }
+
+  @media print {
+    .form-card, .tabs, .toolbar, .actions, .aurora, #confetti { display: none !important; }
+    body { padding: 0; background: #fff; }
+    .grid { grid-template-columns: 1fr; }
+    .view { display: block !important; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * { animation: none !important; transition: none !important; }
+  }
+</style>
+</head>
+<body>
+<div class="aurora">
+  <div class="blob b1"></div>
+  <div class="blob b2"></div>
+  <div class="blob b3"></div>
+</div>
+<canvas id="confetti"></canvas>
+<div id="toast"></div>
+
+<div class="wrap">
+  <header class="masthead">
+    <button id="themeToggle" class="theme-toggle" title="Cambiar tema">🌙</button>
+    <div class="kicker">Semestre &middot; Horario personal</div>
+    <h1 id="title">Mi Organizador de Cursos</h1>
+    <p class="sub">Sube tus cursos (o su e-sílabo en PDF) y míralos ordenados por día, hora y en tu calendario semanal.</p>
+  </header>
+
+  <div class="grid">
+    <!-- FORM -->
+    <aside class="form-card">
+      <h2><span class="plus">➕</span> Agregar curso</h2>
+      <p class="hint">Completa los datos y guarda. Se ordena solo.</p>
+      <form id="courseForm">
+        <label>E-sílabo <span style="text-transform:none;font-weight:400;color:#aaa">(opcional, PDF)</span></label>
+        <div class="syllabus-drop" id="syllabusDrop">
+          <input type="file" id="syllabusInput" accept="application/pdf,.pdf" hidden>
+          <div class="sd-idle" id="sdIdle">
+            <span class="sd-icon">📄</span>
+            <span>Arrastra o <b>elige</b> el PDF del sílabo</span>
+            <span class="sd-note">Lo lee y autocompleta lo que pueda</span>
+          </div>
+          <div class="sd-file" id="sdFile" style="display:none">
+            <span class="sd-icon">📎</span>
+            <span class="sd-name" id="sdName"></span>
+            <button type="button" class="sd-clear" id="sdClear" title="Quitar">✕</button>
+          </div>
+          <div class="sd-status" id="sdStatus"></div>
+        </div>
+
+        <div class="paste-row">
+          <button type="button" class="paste-toggle" id="pasteToggle">📋 ¿No leyó el PDF? Pega el texto aquí</button>
+        </div>
+        <div class="paste-box" id="pasteBox" style="display:none">
+          <p class="hint" style="margin:0 0 6px">Abre el PDF, selecciona todo (Cmd/Ctrl+A), copia y pega aquí. Luego pulsa "Leer texto".</p>
+          <textarea id="pasteArea" rows="5" placeholder="Pega aquí el contenido del sílabo…"></textarea>
+          <div class="paste-actions">
+            <button type="button" class="mini-btn" id="pasteRead">Leer texto</button>
+            <button type="button" class="mini-btn" id="pasteClose">Cerrar</button>
+          </div>
+        </div>
+
+        <label for="termStart">Inicio del semestre (Semana 1) <span style="text-transform:none;font-weight:400;color:#aaa">(opcional)</span></label>
+        <input type="date" id="termStart">
+        <p class="hint" style="margin:4px 0 0;font-size:11.5px">Si el sílabo usa "Semana N", con esta fecha las convierto a fechas reales.</p>
+
+        <label for="name">Nombre del curso</label>
+        <input type="text" id="name" placeholder="Ej. Cálculo II" required>
+
+        <label for="prof">Profesor / Aula <span style="text-transform:none;font-weight:400;color:#aaa">(opcional)</span></label>
+        <input type="text" id="prof" placeholder="Ej. Prof. Ramírez · A-204">
+
+        <label>Días de clase</label>
+        <div class="days-pick" id="daysPick"></div>
+
+        <div class="row-2">
+          <div>
+            <label for="start">Inicio</label>
+            <input type="time" id="start" required>
+          </div>
+          <div>
+            <label for="end">Fin</label>
+            <input type="time" id="end" required>
+          </div>
+        </div>
+
+        <label for="credits">Créditos <span style="text-transform:none;font-weight:400;color:#aaa">(opcional)</span></label>
+        <input type="number" id="credits" min="0" max="20" placeholder="Ej. 4">
+
+        <label>Color</label>
+        <div class="color-pick" id="colorPick"></div>
+
+        <div id="sugDatesPanel" class="sug-dates" style="display:none">
+          <h4>📅 Fechas detectadas en el sílabo</h4>
+          <div id="sugDatesList"></div>
+        </div>
+
+        <button type="submit" class="submit" id="submitBtn">Guardar curso</button>
+        <div class="editing-note" id="editingNote">Editando curso existente</div>
+        <button type="button" class="cancel-edit" id="cancelEdit">Cancelar edición</button>
+      </form>
+    </aside>
+
+    <!-- MAIN -->
+    <section class="main-col">
+      <div class="stats">
+        <div class="stat"><div class="num" id="stCourses" data-target="0">0</div><div class="lbl">Cursos</div></div>
+        <div class="stat"><div class="num" id="stSessions" data-target="0">0</div><div class="lbl">Sesiones / semana</div></div>
+        <div class="stat"><div class="num" id="stHours" data-target="0">0</div><div class="lbl">Horas / semana</div></div>
+        <div class="stat"><div class="num" id="stCredits" data-target="0">0</div><div class="lbl">Créditos</div></div>
+      </div>
+
+      <div id="upcomingWrap" class="upcoming" style="display:none">
+        <h4>⏳ Próximas fechas del sílabo</h4>
+        <div id="upcomingList"></div>
+      </div>
+
+      <div class="tabs">
+        <div class="tab on" data-view="today">🏠 Hoy</div>
+        <div class="tab" data-view="table">📋 Tabla por día</div>
+        <div class="tab" data-view="cal">🗓️ Calendario</div>
+        <div class="tab" data-view="tasks">📌 Tareas</div>
+        <div class="tab" data-view="grades">📊 Notas</div>
+        <div class="tab" data-view="builder">🧩 Armador</div>
+        <div class="tab" data-view="enroll">🎓 Matrícula</div>
+        <div class="tab-underline" id="tabUnderline"></div>
+      </div>
+
+      <div class="toolbar" id="mainToolbar">
+        <div style="font-family:'Helvetica Neue',Arial,sans-serif;font-size:12px;color:#857e70;font-weight:700;" id="statusLine"></div>
+        <div class="right">
+          <button class="mini-btn" id="exportBtn">📅 Exportar a calendario</button>
+          <button class="mini-btn" id="printBtn">🖨️ Imprimir</button>
+          <button class="mini-btn" id="clearBtn">🗑️ Borrar todo</button>
+        </div>
+      </div>
+
+      <div class="view on" id="view-today"></div>
+      <div class="view" id="view-table"></div>
+      <div class="view" id="view-cal"></div>
+      <div class="view" id="view-tasks"></div>
+      <div class="view" id="view-grades"></div>
+      <div class="view" id="view-builder"></div>
+      <div class="view" id="view-enroll"></div>
+    </section>
+  </div>
+</div>
+
+<script>
+(function(){
+  // Dynamic accessor: returns the anime shim if/when it has loaded, else null.
+  // Never throws, so the app runs even before (or without) the library.
+  function A(opts){
+    const fn = window.__anime;
+    if(!fn) return null;
+    try { return fn(opts); } catch(e){ return null; }
+  }
+  A.stagger = function(){
+    const fn = window.__anime;
+    return (fn && fn.stagger) ? fn.stagger.apply(null, arguments) : 0;
+  };
+  const DAYS = [
+    {key:'Lun', full:'Lunes', var:'--mon'},
+    {key:'Mar', full:'Martes', var:'--tue'},
+    {key:'Mié', full:'Miércoles', var:'--wed'},
+    {key:'Jue', full:'Jueves', var:'--thu'},
+    {key:'Vie', full:'Viernes', var:'--fri'},
+    {key:'Sáb', full:'Sábado', var:'--sat'},
+    {key:'Dom', full:'Domingo', var:'--sun'},
+  ];
+  const COLORS = ['#ff5436','#2f6fb0','#5fa350','#e0a520','#9d4edd','#f77f00','#e5566f'];
+  const STORE = 'cursos_organizador_v1';
+
+  let courses = load();
+  let editingId = null;
+  let gradeTarget = (()=>{ const v=parseFloat(localStorage.getItem('cursos_gradeTarget')); return isNaN(v)?13:v; })();
+  let selectedDays = [];
+  let selectedColor = COLORS[0];
+
+  function load(){ try { return JSON.parse(localStorage.getItem(STORE)) || []; } catch(e){ return []; } }
+  function save(){
+    try {
+      localStorage.setItem(STORE, JSON.stringify(courses));
+    } catch(e){
+      // Cuota excedida (normalmente por los PDFs). Reintentar sin los archivos,
+      // conservando nombre del sílabo, fechas y todos los datos del curso.
+      try {
+        const slim = courses.map(c=>{
+          if(c.syllabus && c.syllabus.dataUrl){
+            return {...c, syllabus:{name:c.syllabus.name, dataUrl:null, dropped:true}};
+          }
+          return c;
+        });
+        localStorage.setItem(STORE, JSON.stringify(slim));
+        courses = slim;
+        if(typeof toast==='function') toast('Sin espacio para guardar el PDF; se conservó todo lo demás.');
+      } catch(e2){
+        if(typeof toast==='function') toast('No se pudo guardar (almacenamiento lleno).');
+      }
+    }
+  }
+
+  /* ---------- animated title ---------- */
+  (function animateTitle(){
+    const t = document.getElementById('title');
+    const text = t.textContent;
+    t.innerHTML = text.split('').map(c => c===' ' ? '<span class="ch">&nbsp;</span>' : `<span class="ch">${c}</span>`).join('');
+    // Run once the library is ready. Letters are visible by default (CSS), so if
+    // it never loads the title still shows normally.
+    function play(){
+      if(!window.__anime) return;
+      A({
+        targets: '#title .ch',
+        translateY: [{value:[-40,0]}],
+        rotateX: [-90, 0],
+        opacity: [0,1],
+        easing: 'easeOutBack',
+        duration: 700,
+        delay: A.stagger(28)
+      });
+    }
+    if(window.__anime) play();
+    else window.addEventListener('anime-ready', play, {once:true});
+  })();
+
+  /* ---------- build controls ---------- */
+  const daysPick = document.getElementById('daysPick');
+  DAYS.forEach(d=>{
+    const el = document.createElement('div');
+    el.className='day-chip'; el.textContent=d.key; el.dataset.key=d.key;
+    el.onclick = ()=>{
+      el.classList.toggle('on');
+      const k=d.key;
+      if(selectedDays.includes(k)) selectedDays=selectedDays.filter(x=>x!==k);
+      else selectedDays.push(k);
+      if(A && el.classList.contains('on')) A({targets:el, scale:[1,1.18,1.06], duration:340, easing:'easeOutBack'});
+    };
+    daysPick.appendChild(el);
+  });
+  const colorPick = document.getElementById('colorPick');
+  COLORS.forEach((c,i)=>{
+    const s=document.createElement('div');
+    s.className='swatch'+(i===0?' on':''); s.style.background=c; s.dataset.c=c;
+    s.onclick=()=>{
+      document.querySelectorAll('.swatch').forEach(x=>x.classList.remove('on'));
+      s.classList.add('on'); selectedColor=c;
+      if(A) A({targets:s, rotate:[0,360], scale:[1.35,1.18], duration:450, easing:'easeOutBack'});
+    };
+    colorPick.appendChild(s);
+  });
+
+  // Older saved courses may use a color that's no longer in COLORS. Add a swatch
+  // for any such color so the selection is visible and editable.
+  function ensureSwatch(color){
+    if(!color) return;
+    if([...document.querySelectorAll('.swatch')].some(x=>x.dataset.c===color)) return;
+    const s=document.createElement('div');
+    s.className='swatch'; s.style.background=color; s.dataset.c=color;
+    s.onclick=()=>{
+      document.querySelectorAll('.swatch').forEach(x=>x.classList.remove('on'));
+      s.classList.add('on'); selectedColor=color;
+      if(A) A({targets:s, rotate:[0,360], scale:[1.35,1.18], duration:450, easing:'easeOutBack'});
+    };
+    colorPick.appendChild(s);
+  }
+  function toMin(t){ const [h,m]=t.split(':').map(Number); return h*60+m; }
+  function fmt(t){
+    const [h,m]=t.split(':').map(Number);
+    const ap = h>=12?'p.m.':'a.m.'; let hh = h%12; if(hh===0) hh=12;
+    return hh+':'+String(m).padStart(2,'0')+' '+ap;
+  }
+  function uid(){ return Date.now().toString(36)+Math.random().toString(36).slice(2,6); }
+
+  /* ================= E-SÍLABO: subir, leer, autocompletar, fechas ================= */
+  // Estado del sílabo pendiente de guardar junto al curso.
+  let pendingSyllabus = null;   // { name, dataUrl } o null
+  let pendingDates = [];        // [{when:'YYYY-MM-DD'|null, what:'...', week?:N}]
+  let pendingWeekItems = [];    // [{week:N, what:'...', weight:'15%'}]
+
+  const MONTHS = {enero:0,febrero:1,marzo:2,abril:3,mayo:4,junio:5,julio:6,agosto:7,
+    septiembre:8,setiembre:8,octubre:9,noviembre:10,diciembre:11,
+    ene:0,feb:1,mar:2,abr:3,may:4,jun:5,jul:6,ago:7,sep:8,set:8,oct:9,nov:10,dic:11};
+
+  const sdInput = document.getElementById('syllabusInput');
+  const sdDrop  = document.getElementById('syllabusDrop');
+  const sdIdle  = document.getElementById('sdIdle');
+  const sdFile  = document.getElementById('sdFile');
+  const sdName  = document.getElementById('sdName');
+  const sdClear = document.getElementById('sdClear');
+  const sdStatus= document.getElementById('sdStatus');
+
+  function setStatus(msg, cls){
+    sdStatus.textContent = msg;
+    sdStatus.className = 'sd-status show ' + (cls||'');
+    if(!msg) sdStatus.className = 'sd-status';
+  }
+
+  sdDrop.addEventListener('click', e=>{ if(e.target!==sdClear) sdInput.click(); });
+  sdInput.addEventListener('change', e=>{ if(e.target.files[0]) handleSyllabus(e.target.files[0]); });
+  ['dragover','dragenter'].forEach(ev=> sdDrop.addEventListener(ev, e=>{ e.preventDefault(); sdDrop.classList.add('drag'); }));
+  ['dragleave','drop'].forEach(ev=> sdDrop.addEventListener(ev, e=>{ e.preventDefault(); sdDrop.classList.remove('drag'); }));
+  sdDrop.addEventListener('drop', e=>{ const f=e.dataTransfer.files[0]; if(f) handleSyllabus(f); });
+  sdClear.addEventListener('click', clearSyllabus);
+
+  // Al cambiar la fecha de inicio del semestre, reconvertir las semanas a fechas.
+  document.getElementById('termStart').addEventListener('change', ()=>{
+    if(pendingWeekItems.length){
+      // conservar solo las fechas explícitas (sin 'week') como base
+      const explicit = pendingDates.filter(d=>!d.week);
+      rebuildPendingDates(explicit);
+      const has = document.getElementById('termStart').value;
+      if(has) setStatus('✓ Semanas convertidas a fechas con la fecha de inicio.', 'ok');
+    }
+  });
+
+  // --- Pegar texto del sílabo ---
+  const pasteBox = document.getElementById('pasteBox');
+  const pasteArea = document.getElementById('pasteArea');
+  function openPasteBox(){ pasteBox.style.display='block'; pasteArea.focus(); }
+  function closePasteBox(){ pasteBox.style.display='none'; }
+  document.getElementById('pasteToggle').addEventListener('click', ()=>{
+    pasteBox.style.display = pasteBox.style.display==='none' ? 'block' : 'none';
+    if(pasteBox.style.display==='block') pasteArea.focus();
+  });
+  document.getElementById('pasteClose').addEventListener('click', closePasteBox);
+  document.getElementById('pasteRead').addEventListener('click', ()=>{
+    const t = pasteArea.value.trim();
+    if(t.replace(/\s/g,'').length < 20){ setStatus('Pega primero el texto del sílabo.', 'warn'); return; }
+    setStatus('Leyendo el texto pegado…', 'load');
+    processSyllabusText(t, true);
+  });
+
+  function clearSyllabus(){
+    pendingSyllabus = null; pendingDates = []; pendingWeekItems = [];
+    sdInput.value=''; sdIdle.style.display='flex'; sdFile.style.display='none';
+    if(pasteArea) pasteArea.value='';
+    if(pasteBox) pasteBox.style.display='none';
+    setStatus('', ''); renderSugDates();
+  }
+
+  async function handleSyllabus(file){
+    if(file.type!=='application/pdf' && !/\.pdf$/i.test(file.name)){
+      setStatus('Solo se aceptan archivos PDF.', 'err'); return;
+    }
+    // límite práctico de almacenamiento local
+    if(file.size > 4*1024*1024){
+      setStatus('El PDF pesa más de 4 MB; no se guardará el archivo, solo se leerá.', 'warn');
+    }
+    sdIdle.style.display='none'; sdFile.style.display='flex';
+    sdName.textContent = file.name;
+    setStatus('Leyendo el PDF…', 'load');
+
+    // guardar como dataURL (si no es demasiado grande)
+    try {
+      if(file.size <= 4*1024*1024){
+        pendingSyllabus = { name:file.name, dataUrl: await fileToDataUrl(file) };
+      } else {
+        pendingSyllabus = { name:file.name, dataUrl:null, tooBig:true };
+      }
+    } catch(e){ pendingSyllabus = { name:file.name, dataUrl:null }; }
+
+    // extraer texto
+    let text='';
+    try { text = await extractPdfText(await file.arrayBuffer()); }
+    catch(e){ text=''; }
+
+    if(!text || text.replace(/\s/g,'').length < 20){
+      setStatus('Adjuntado, pero no pude leer el texto del PDF. Usa "Pega el texto aquí" abajo 👇', 'warn');
+      pendingDates = []; pendingWeekItems = []; renderSugDates();
+      openPasteBox();
+      return;
+    }
+    processSyllabusText(text, false);
+  }
+
+  // Parsea texto de sílabo (venga del PDF o pegado) y autocompleta el formulario.
+  function processSyllabusText(text, fromPaste){
+    const info = parseSyllabus(text);
+    let filled = [];
+    if(info.name){ document.getElementById('name').value = info.name; filled.push('nombre'); }
+    if(info.prof){ document.getElementById('prof').value = info.prof; filled.push('profesor'); }
+    if(info.credits){ document.getElementById('credits').value = info.credits; filled.push('créditos'); }
+
+    // Guardar las evaluaciones por semana para poder reconvertir si cambia la fecha de inicio.
+    pendingWeekItems = info.weekItems || [];
+    rebuildPendingDates(info.dates || []);
+
+    const bits = [];
+    if(filled.length) bits.push('Autocompleté: '+filled.join(', '));
+    const extras = [];
+    if(info.code) extras.push('código '+info.code);
+    if(info.nrc) extras.push('NRC '+info.nrc);
+    if(extras.length) bits.push(extras.join(', '));
+    const nDates = pendingDates.length;
+    if(nDates) bits.push(nDates+' evaluación(es) detectada(s)');
+    let cls = (filled.length||nDates) ? 'ok' : 'warn';
+    let msg = bits.length ? ('✓ '+bits.join(' · ')) : (fromPaste ? 'No encontré datos claros en el texto pegado; revisa a mano.' : 'Adjuntado. No encontré datos claros; revisa a mano.');
+    if(pendingWeekItems.length && !document.getElementById('termStart').value){
+      msg += ' · Pon la fecha de inicio del semestre para fijar las semanas en el calendario.';
+    }
+    setStatus(msg, cls);
+    if((filled.length||nDates) && fromPaste) closePasteBox();
+    return (filled.length||nDates);
+  }
+
+  // Combina fechas explícitas del sílabo con evaluaciones por semana,
+  // convirtiendo "Semana N" a fecha real si hay fecha de inicio del semestre.
+  function rebuildPendingDates(explicitDates){
+    const startVal = document.getElementById('termStart').value;
+    const out = (explicitDates||[]).slice();
+    (pendingWeekItems||[]).forEach(w=>{
+      if(startVal){
+        // Semana N termina (día viernes) a (N-1) semanas del inicio; anclamos al inicio de esa semana.
+        const start = new Date(startVal+'T00:00:00');
+        const dt = new Date(start.getTime() + (w.week-1)*7*86400000);
+        const iso = dt.getFullYear()+'-'+String(dt.getMonth()+1).padStart(2,'0')+'-'+String(dt.getDate()).padStart(2,'0');
+        out.push({ when:iso, what:w.what + (w.weight?` · ${w.weight}`:'') , week:w.week });
+      } else {
+        out.push({ when:null, week:w.week, what:w.what + (w.weight?` · ${w.weight}`:'') });
+      }
+    });
+    // ordenar: primero las que tienen fecha, por fecha; luego por semana
+    out.sort((a,b)=>{
+      if(a.when && b.when) return a.when.localeCompare(b.when);
+      if(a.when) return -1; if(b.when) return 1;
+      return (a.week||0)-(b.week||0);
+    });
+    pendingDates = out;
+    renderSugDates();
+  }
+
+  function fileToDataUrl(file){
+    return new Promise((res,rej)=>{ const r=new FileReader(); r.onload=()=>res(r.result); r.onerror=rej; r.readAsDataURL(file); });
+  }
+
+  /* ---- Extractor de texto PDF en JS puro ----
+     Recorre los streams del PDF. Descomprime FlateDecode con la API nativa
+     DecompressionStream('deflate') cuando está disponible; si no, intenta
+     streams de texto sin comprimir. Extrae los literales de los operadores
+     Tj / TJ. No cubre todos los PDFs, pero sí los exportados desde Word/Docs. */
+  async function extractPdfText(buffer){
+    const bytes = new Uint8Array(buffer);
+    const streams = findStreams(bytes);
+    let out = '';
+    for(const s of streams){
+      let data = s.data;
+      if(s.flate){
+        const dec = await inflate(data);
+        if(dec) data = dec; else continue;
+      }
+      out += textFromContent(bytesToLatin1(data)) + '\n';
+    }
+    return cleanText(out);
+  }
+
+  function findStreams(bytes){
+    // localizar pares "stream ... endstream" y detectar /FlateDecode cerca
+    const res = [];
+    const str = bytesToLatin1(bytes);
+    let idx = 0;
+    while(true){
+      const sPos = str.indexOf('stream', idx);
+      if(sPos<0) break;
+      const ePos = str.indexOf('endstream', sPos);
+      if(ePos<0) break;
+      // inicio real de datos: saltar EOL tras "stream"
+      let dataStart = sPos + 6;
+      if(str[dataStart]==='\r') dataStart++;
+      if(str[dataStart]==='\n') dataStart++;
+      let dataEnd = ePos;
+      if(str[dataEnd-1]==='\n') dataEnd--;
+      if(str[dataEnd-1]==='\r') dataEnd--;
+      // buscar el diccionario del objeto antes de "stream"
+      const dictStart = str.lastIndexOf('<<', sPos);
+      const header = dictStart>=0 ? str.slice(dictStart, sPos) : '';
+      const flate = /FlateDecode/.test(header);
+      res.push({ data: bytes.slice(dataStart, dataEnd), flate });
+      idx = ePos + 9;
+    }
+    return res;
+  }
+
+  async function inflate(data){
+    // DecompressionStream nativa. Los streams FlateDecode de PDF usan zlib
+    // (cabecera 0x78) -> 'deflate'. Reintenta con 'deflate-raw' y probando
+    // pequeños desplazamientos iniciales por si el recorte dejó bytes de EOL.
+    if(typeof DecompressionStream === 'undefined') return null;
+    const offsets = [0,1,2];
+    for(const off of offsets){
+      const slice = off ? data.subarray(off) : data;
+      for(const fmt of ['deflate','deflate-raw']){
+        try {
+          const ds = new DecompressionStream(fmt);
+          const stream = new Response(slice).body.pipeThrough(ds);
+          const buf = await new Response(stream).arrayBuffer();
+          if(buf && buf.byteLength > 0) return new Uint8Array(buf);
+        } catch(e){ /* siguiente combinación */ }
+      }
+    }
+    return null;
+  }
+
+  function bytesToLatin1(u8){
+    let s=''; const CH=8192;
+    for(let i=0;i<u8.length;i+=CH){ s += String.fromCharCode.apply(null, u8.subarray(i,i+CH)); }
+    return s;
+  }
+
+  function textFromContent(content){
+    // extraer literales de Tj: (texto) Tj  y arreglos TJ: [(a) -10 (b)] TJ
+    let out='';
+    // strings entre paréntesis (con escapes)
+    const re = /\((?:\\.|[^\\()])*\)/g;
+    let m;
+    while((m=re.exec(content))){
+      out += unescapePdfString(m[0].slice(1,-1)) ;
+      // heurística: si el siguiente op es TJ/Tj, dejar como está; agregamos espacio
+      out += ' ';
+    }
+    return out;
+  }
+
+  function unescapePdfString(s){
+    return s.replace(/\\(\d{1,3}|.)/g, (mm,g)=>{
+      if(/^\d+$/.test(g)) return String.fromCharCode(parseInt(g,8));
+      const map={n:'\n',r:'\r',t:'\t',b:'\b',f:'\f','(' :'(',')':')','\\':'\\'};
+      return map[g]!==undefined? map[g] : g;
+    });
+  }
+
+  function cleanText(t){
+    return t.replace(/ /g,'')
+            .replace(/[ \t]+/g,' ')
+            .replace(/\s*\n\s*/g,'\n')
+            .replace(/\n{2,}/g,'\n')
+            .trim();
+  }
+
+  /* ---- Interpretar el texto del sílabo ---- */
+  function parseSyllabus(text){
+    const lines = text.split('\n').map(l=>l.trim()).filter(Boolean);
+    const flat = text.replace(/\n/g,' ').replace(/\s{2,}/g,' ');
+    const info = { name:'', prof:'', credits:'', code:'', nrc:'', period:'', weeks:0, dates:[], weekItems:[] };
+
+    // ---- Campo "Etiqueta : valor" tolerante a espacios antes de ':' ----
+    function field(labels){
+      for(const lab of labels){
+        const re = new RegExp(lab + '\\s*:\\s*([^\\n]+?)(?=\\s{2,}|\\s+(?:c[óo]digo|periodo|per[íi]odo|cuerpo|cr[ée]ditos?|semanas|nrc|[áa]rea|nombre)\\b|$)', 'i');
+        const m = flat.match(re);
+        if(m && m[1] && m[1].trim().length>=1) return tidy(m[1]);
+      }
+      return '';
+    }
+
+    // Nombre del curso (evitar "Sílabo de Curso")
+    info.name = field(['nombre del curso','nombre de la asignatura','asignatura']);
+    if(/^s[íi]labo/i.test(info.name)) info.name='';
+    if(!info.name){
+      // línea "CÓDIGO - Nombre" típica de la cabecera
+      const hdr = lines.find(l=>/^[A-Z0-9]{4,10}\s*[-–]\s*.{3,60}$/.test(l));
+      if(hdr) info.name = tidy(hdr.replace(/^[A-Z0-9]{4,10}\s*[-–]\s*/,''));
+    }
+
+    // Profesor / cuerpo académico / docente
+    info.prof = field(['cuerpo acad[ée]mico','docente(?:s)?(?: responsable(?:s)?)?','profesor(?:a|es)?','instructor','catedr[áa]tico']);
+    // "Apellidos, Nombres" -> "Nombres Apellidos" para que se lea natural
+    if(/^[A-Za-zÁÉÍÓÚÑ\s]+,\s*[A-Za-zÁÉÍÓÚÑ\s]+$/.test(info.prof)){
+      const [ap,no] = info.prof.split(',');
+      info.prof = tidy(no)+' '+tidy(ap);
+    }
+
+    // Créditos, código, NRC, periodo, semanas
+    let m = flat.match(/cr[ée]ditos?\s*:\s*(\d{1,2})/i); if(m) info.credits = m[1];
+    m = flat.match(/c[óo]digo(?: del curso)?\s*:\s*([A-Z0-9]{4,12})/i); if(m) info.code = m[1];
+    m = flat.match(/\bnrc\s*:\s*([A-Z0-9]{2,8})/i); if(m) info.nrc = m[1];
+    m = flat.match(/per[íi]odo\s*:\s*([^\n]{3,40}?)(?=\s{2,}|cuerpo|cr[ée]dito|$)/i); if(m) info.period = tidy(m[1]);
+    m = flat.match(/semanas?\s*:\s*(\d{1,2})/i); if(m) info.weeks = +m[1];
+
+    // Evaluaciones por SEMANA (cronograma tipo UPC) + fechas explícitas
+    const wk = detectWeekItems(text);
+    info.weekItems = wk;
+    info.dates = detectDates(text); // fechas dd/mm o "12 de marzo", si las hubiera
+    return info;
+  }
+
+  // Detecta evaluaciones ancladas a un número de semana.
+  // Cubre el cronograma UPC: "Evaluación de Desempeño 1-DD1  15% 6",
+  // "Exposición Final 1-ZB1  30% 16", y "Evidencias: Evaluación de Desempeño N".
+  function detectWeekItems(text){
+    const items = [];
+    const seen = new Set();
+    const push = (week, what, weight)=>{
+      if(!week || week<1 || week>30) return;
+      const key = week+'|'+what.toLowerCase();
+      if(seen.has(key)) return; seen.add(key);
+      items.push({ week, what, weight: weight||'' });
+    };
+    // Quitar pies de página ("Página 8") y colapsar espacios: en muchos PDFs el
+    // pie de página parte el cuadro de cronograma y desordena nombre/peso/semana.
+    const flat = text
+      .replace(/\n/g,' ')
+      .replace(/P[áa]gina\s*\d+/gi,' ')
+      .replace(/\s{2,}/g,' ');
+
+    // Nombres legibles por sigla.
+    const SIGLA_NAME = { DD:'Evaluación de Desempeño', ZB:'Exposición Final', EA:'Examen', EB:'Examen', PC:'Práctica Calificada' };
+
+    // ---- Estrategia 1 (la más robusta): por SIGLA (DD1, DD2, ZB1...) ----
+    // En el cuadro Cronograma, el peso y la semana van juntos como "15% 6".
+    // Buscamos ese par "NN% N(1-16)" más cercano a cada sigla (antes o después),
+    // así evitamos confundirlo con "40% actitud" de la columna Observación.
+    const siglaRe = /\b(DD|ZB|EA|EB|PC)\s?(\d)\b/g;
+    let sm;
+    while((sm = siglaRe.exec(flat))){
+      const sigla = sm[1]+sm[2];
+      const pos = sm.index;
+      const winStart = Math.max(0,pos-260), winEnd = Math.min(flat.length, pos+260);
+      const ctx = flat.slice(winStart, winEnd);
+      const anchor = pos - winStart;
+      // par peso%+semana juntos
+      let best=null, bestDist=Infinity, pm;
+      const pairRe = /(\d{1,3})\s*%\s*(\d{1,2})\b/g;
+      while((pm = pairRe.exec(ctx))){
+        const w=+pm[1], wk=+pm[2];
+        if(w<5||w>100||wk<1||wk>16) continue;
+        const dist = Math.abs(pm.index - anchor);
+        if(dist < bestDist){ bestDist=dist; best={weight:pm[1], week:wk}; }
+      }
+      const base = SIGLA_NAME[sm[1]] || 'Evaluación';
+      const label = `${base} ${sm[2]} (${sigla})`;
+      if(best) push(best.week, label, best.weight+'%');
+    }
+
+    // ---- Estrategia 2 (respaldo): patrón ordenado nombre-sigla peso% semana ----
+    const re = /((?:evaluaci[óo]n de desempe[ñn]o|exposici[óo]n final|examen parcial|examen final|pr[áa]ctica calificada|control)\s*\d*)\s*[-–]?\s*([A-Z]{2,3}\d?)?\s*(\d{1,3})\s*%\s*(\d{1,2})\b/gi;
+    let m;
+    while((m=re.exec(flat))){
+      const label = tidy(m[1]) + (m[2]?` (${m[2]})`:'');
+      push(+m[4], capitalizeFirst(label), m[3]+'%');
+    }
+
+    // ---- Estrategia 3 (respaldo): "Semana N ... Evaluación..." de las tablas de unidad ----
+    const re2 = /semana\s*(\d{1,2})(?:\s*[-–]\s*(\d{1,2}))?[\s\S]{0,400}?(evaluaci[óo]n de desempe[ñn]o\s*\d|exposici[óo]n final\s*\d?|examen parcial|examen final)/gi;
+    while((m=re2.exec(flat))){
+      const wk = m[2]? +m[2] : +m[1]; // si es rango "1-5", la evaluación suele ir al cierre
+      push(wk, capitalizeFirst(tidy(m[3])), '');
+    }
+
+    // ordenar por semana
+    items.sort((a,b)=>a.week-b.week);
+    return items.slice(0,15);
+  }
+  function capitalizeFirst(s){ return s.charAt(0).toUpperCase()+s.slice(1); }
+
+  function tidy(s){ return s.replace(/\s+/g,' ').replace(/[.;,\s]+$/,'').trim(); }
+
+  function detectDates(text){
+    const found = [];
+    const seen = new Set();
+    const KEY = /(examen|parcial|final|entrega|pr[áa]ctica calificada|pc\d?|trabajo|proyecto|sustentaci[óo]n|exposici[óo]n|evaluaci[óo]n|control|quiz)/i;
+    // partir en fragmentos cortos alrededor de saltos y puntos
+    const chunks = text.split(/\n|(?<=\.)\s+/);
+    chunks.forEach(chunk=>{
+      const c = chunk.trim(); if(!c || c.length>160) return;
+      const date = extractOneDate(c);
+      if(!date) return;
+      const km = c.match(KEY);
+      const what = km ? capitalize(km[0]) : 'Fecha del sílabo';
+      const key = date+'|'+what;
+      if(seen.has(key)) return; seen.add(key);
+      found.push({ when:date, what: what + (extractExtra(c, km)) });
+    });
+    return found.slice(0,12);
+  }
+
+  function extractOneDate(s){
+    // dd/mm/yyyy o dd-mm-yyyy o dd/mm
+    let m = s.match(/\b(\d{1,2})[\/\-](\d{1,2})(?:[\/\-](\d{2,4}))?\b/);
+    if(m){
+      const d=+m[1], mo=+m[2]-1, y = m[3]? normYear(m[3]) : defaultYear();
+      return validDate(y,mo,d);
+    }
+    // "12 de marzo [de 2026]"
+    m = s.match(/\b(\d{1,2})\s+de\s+([a-záéíóú]+)(?:\s+(?:de\s+)?(\d{4}))?/i);
+    if(m){
+      const mo = MONTHS[m[2].toLowerCase()];
+      if(mo===undefined) return null;
+      return validDate(m[3]?+m[3]:defaultYear(), mo, +m[1]);
+    }
+    return null;
+  }
+  function extractExtra(c, km){
+    // añade número de PC/parcial si aparece cerca
+    const n = c.match(/\b(pc\s?\d|parcial\s?\d|examen\s?\d|semana\s?\d+)/i);
+    return n && (!km || !new RegExp(n[1],'i').test(km[0])) ? ' ('+tidy(n[1])+')' : '';
+  }
+  function normYear(y){ y=+y; return y<100 ? 2000+y : y; }
+  function defaultYear(){ return new Date().getFullYear(); }
+  function validDate(y,mo,d){
+    if(mo<0||mo>11||d<1||d>31) return null;
+    const dt=new Date(y,mo,d);
+    if(dt.getMonth()!==mo) return null;
+    return y+'-'+String(mo+1).padStart(2,'0')+'-'+String(d).padStart(2,'0');
+  }
+  function capitalize(s){ return s.charAt(0).toUpperCase()+s.slice(1).toLowerCase(); }
+
+  /* ---- Panel de fechas sugeridas ---- */
+  function renderSugDates(){
+    const panel = document.getElementById('sugDatesPanel');
+    const list = document.getElementById('sugDatesList');
+    if(!pendingDates.length){ panel.style.display='none'; list.innerHTML=''; return; }
+    panel.style.display='block';
+    list.innerHTML = pendingDates.map((d,i)=>`
+      <label class="sug-item">
+        <input type="checkbox" data-i="${i}" checked>
+        <span class="sug-when">${d.when ? fmtDate(d.when) : 'Semana '+d.week}</span>
+        <span class="sug-what">${esc(d.what)}</span>
+      </label>`).join('');
+  }
+  function fmtDate(iso){
+    if(!iso) return '';
+    const [y,m,d]=iso.split('-'); return `${d}/${m}/${y}`;
+  }
+
+  /* ---------- ripple on submit button ---------- */
+  const submitBtn = document.getElementById('submitBtn');
+  submitBtn.addEventListener('click', e=>{
+    const r = document.createElement('span');
+    r.className='ripple';
+    const rect = submitBtn.getBoundingClientRect();
+    const size = Math.max(rect.width, rect.height);
+    r.style.width = r.style.height = size+'px';
+    r.style.left = (e.clientX-rect.left-size/2)+'px';
+    r.style.top = (e.clientY-rect.top-size/2)+'px';
+    submitBtn.appendChild(r);
+    if(window.__anime) A({targets:r, scale:[0,2.2], opacity:[0.6,0], duration:600, easing:'easeOutExpo', complete:()=>r.remove()});
+    else setTimeout(()=>r.remove(),600);
+  });
+
+  /* ---------- form submit ---------- */
+  const form = document.getElementById('courseForm');
+  form.addEventListener('submit', e=>{
+    e.preventDefault();
+    const name = document.getElementById('name').value.trim();
+    const prof = document.getElementById('prof').value.trim();
+    const start = document.getElementById('start').value;
+    const end = document.getElementById('end').value;
+    const credits = parseInt(document.getElementById('credits').value)||0;
+    if(!name || !start || !end){ return; }
+    if(selectedDays.length===0){ shake(); toast('Selecciona al menos un día'); return; }
+    if(toMin(end)<=toMin(start)){ shake(); toast('La hora de fin debe ser mayor'); return; }
+
+    const data = { name, prof, start, end, credits, days:[...selectedDays], color:selectedColor,
+                   termStart: document.getElementById('termStart').value || '' };
+
+    // Fechas del sílabo seleccionadas (checkbox marcado)
+    const checked = [...document.querySelectorAll('#sugDatesList input[type=checkbox]')]
+      .filter(cb=>cb.checked).map(cb=>pendingDates[+cb.dataset.i]).filter(Boolean);
+
+    const wasEditing = !!editingId;
+    if(editingId){
+      const idx = courses.findIndex(c=>c.id===editingId);
+      if(idx>-1){
+        const prev = courses[idx];
+        // Conservar sílabo/fechas previos si no se cargó uno nuevo en esta edición.
+        data.syllabus = pendingSyllabus || prev.syllabus || null;
+        data.dates = (pendingSyllabus ? checked : (prev.dates || checked)) || [];
+        courses[idx] = {...data, id:editingId};
+      }
+      editingId = null;
+    } else {
+      data.syllabus = pendingSyllabus || null;
+      data.dates = checked;
+      courses.push({...data, id:uid()});
+    }
+    save();
+    resetForm();
+    render(true);
+    const extra = (data.dates && data.dates.length) ? ` · ${data.dates.length} fecha(s)` : '';
+    toast((wasEditing ? '✓ Curso actualizado' : '✓ Curso agregado') + extra);
+    if(!wasEditing) confetti();
+  });
+
+  document.getElementById('cancelEdit').onclick = resetForm;
+
+  function shake(){
+    if(A) A({targets:'.form-card', translateX:[0,-8,8,-6,6,0], duration:400, easing:'easeInOutSine'});
+  }
+
+  function resetForm(){
+    form.reset();
+    editingId = null;
+    selectedDays = [];
+    selectedColor = COLORS[0];
+    document.querySelectorAll('.day-chip').forEach(x=>x.classList.remove('on'));
+    document.querySelectorAll('.swatch').forEach((x,i)=>x.classList.toggle('on', i===0));
+    submitBtn.textContent='Guardar curso';
+    document.getElementById('editingNote').style.display='none';
+    document.getElementById('cancelEdit').style.display='none';
+    clearSyllabus();
+  }
+
+  function editCourse(id){
+    const c = courses.find(x=>x.id===id); if(!c) return;
+    editingId = id;
+    document.getElementById('name').value = c.name;
+    document.getElementById('prof').value = c.prof||'';
+    document.getElementById('start').value = c.start;
+    document.getElementById('end').value = c.end;
+    document.getElementById('credits').value = c.credits||'';
+    selectedDays = [...c.days];
+    selectedColor = c.color;
+    document.querySelectorAll('.day-chip').forEach(x=>x.classList.toggle('on', c.days.includes(x.dataset.key)));
+    ensureSwatch(c.color);
+    document.querySelectorAll('.swatch').forEach(x=>x.classList.toggle('on', x.dataset.c===c.color));
+    // Mostrar sílabo y fechas ya guardados en este curso.
+    pendingSyllabus = c.syllabus || null;
+    pendingDates = (c.dates || []).slice();
+    pendingWeekItems = (c.dates || []).filter(d=>d.week && !d.when).map(d=>({week:d.week, what:d.what, weight:''}));
+    document.getElementById('termStart').value = c.termStart || '';
+    if(c.syllabus){
+      sdIdle.style.display='none'; sdFile.style.display='flex';
+      sdName.textContent = c.syllabus.name || 'sílabo.pdf';
+      setStatus('Sílabo guardado en este curso.', 'ok');
+    } else { sdIdle.style.display='flex'; sdFile.style.display='none'; setStatus('',''); }
+    renderSugDates();
+    submitBtn.textContent='Actualizar curso';
+    document.getElementById('editingNote').style.display='block';
+    document.getElementById('cancelEdit').style.display='block';
+    window.scrollTo({top:0, behavior:'smooth'});
+    if(A) A({targets:'.form-card', scale:[1,1.02,1], duration:400, easing:'easeOutBack'});
+  }
+
+  function delCourse(id){
+    const row = document.querySelector(`tr[data-id="${id}"]`);
+    const finish = ()=>{ courses = courses.filter(c=>c.id!==id); save(); render(); if(editingId===id) resetForm(); toast('Curso eliminado'); };
+    if(window.__anime && row){ A({targets:row, opacity:[1,0], translateX:[0,40], duration:300, easing:'easeInQuad', complete:finish}); }
+    else finish();
+  }
+
+  window.__edit = editCourse;
+  window.__del = delCourse;
+
+  window.__openSyllabus = function(id){
+    const c = courses.find(x=>x.id===id);
+    if(!c || !c.syllabus) return;
+    if(c.syllabus.tooBig || c.syllabus.dropped || !c.syllabus.dataUrl){ toast('El PDF no se guardó por espacio; vuelve a subirlo para abrirlo.'); return; }
+    // abrir el PDF (dataURL) en una pestaña nueva
+    fetch(c.syllabus.dataUrl).then(r=>r.blob()).then(blob=>{
+      const url = URL.createObjectURL(blob);
+      window.open(url, '_blank');
+      setTimeout(()=>URL.revokeObjectURL(url), 60000);
+    }).catch(()=>{ toast('No se pudo abrir el sílabo.'); });
+  };
+
+  window.__showDates = function(id){
+    const c = courses.find(x=>x.id===id);
+    if(!c || !c.dates || !c.dates.length) return;
+    const lines = c.dates.map(d=>`• ${d.when ? fmtDate(d.when) : 'Semana '+d.week} — ${d.what}`).join('\n');
+    alert(`Evaluaciones del sílabo · ${c.name}\n\n${lines}`);
+  };
+
+  /* ---------- stats with count-up ---------- */
+  function renderStats(animateNums){
+    let sessions=0, mins=0;
+    courses.forEach(c=>{ sessions += c.days.length; mins += (toMin(c.end)-toMin(c.start))*c.days.length; });
+    const cr = courses.reduce((a,c)=>a+(c.credits||0),0);
+    const targets = {
+      stCourses: courses.length,
+      stSessions: sessions,
+      stHours: Math.round(mins/60*10)/10,
+      stCredits: cr
+    };
+    Object.entries(targets).forEach(([id,val])=>{
+      const el = document.getElementById(id);
+      const finalText = Number.isInteger(val)? String(val) : String(val).replace(/\.0$/,'');
+      if(animateNums && window.__anime){
+        const obj = {v: parseFloat(el.textContent)||0};
+        A({targets:obj, v:val, duration:700, easing:'easeOutExpo',
+           update:()=>{ el.textContent = Number.isInteger(val)? Math.round(obj.v) : obj.v.toFixed(1).replace(/\.0$/,''); },
+           complete:()=>{ el.textContent = finalText; }});
+      } else {
+        el.textContent = finalText;
+      }
+    });
+  }
+
+  /* ---------- table view ---------- */
+  function renderTable(animateIn){
+    const host = document.getElementById('view-table');
+    host.innerHTML='';
+    if(courses.length===0){ host.innerHTML = emptyHTML(); floatEmpty(); return; }
+    DAYS.forEach(d=>{
+      const items = courses.filter(c=>c.days.includes(d.key)).sort((a,b)=>toMin(a.start)-toMin(b.start));
+      if(items.length===0) return;
+      const block = document.createElement('div');
+      block.className='day-block';
+      block.innerHTML = `
+        <div class="day-head">
+          <span class="dot" style="background:var(${d.var})"></span>
+          <h3>${d.full}</h3>
+          <span class="count">${items.length} ${items.length===1?'clase':'clases'}</span>
+        </div>
+        <table>
+          <thead><tr>
+            <th style="width:34%">Curso</th>
+            <th style="width:24%">Horario</th>
+            <th>Profesor / Aula</th>
+            <th style="width:60px">Créd.</th>
+            <th style="width:140px">Acciones</th>
+          </tr></thead>
+          <tbody>
+            ${items.map(c=>`
+              <tr data-id="${c.id}">
+                <td>
+                  <span class="course-name" style="border-left:4px solid ${c.color};padding-left:8px;display:inline-block">${esc(c.name)}</span>
+                  ${(c.syllabus || (c.dates&&c.dates.length)) ? `<div class="row-extras">
+                    ${c.syllabus ? `<button class="chip-link" onclick="__openSyllabus('${c.id}')">📄 Sílabo</button>` : ''}
+                    ${(c.dates&&c.dates.length) ? `<button class="chip-link dates" onclick="__showDates('${c.id}')">📅 ${c.dates.length} fecha${c.dates.length>1?'s':''}</button>` : ''}
+                  </div>` : ''}
+                </td>
+                <td class="time-cell">${fmt(c.start)} – ${fmt(c.end)}</td>
+                <td>${c.prof?esc(c.prof):'<span style="color:#bbb">—</span>'}</td>
+                <td>${c.credits?`<span class="tag">${c.credits}</span>`:'<span style="color:#bbb">—</span>'}</td>
+                <td class="actions">
+                  <button class="act-btn edit" title="Editar curso" onclick="__edit('${c.id}')">✏️ Editar</button>
+                  <button class="act-btn del" title="Eliminar este curso" onclick="__del('${c.id}')">🗑️ Borrar</button>
+                </td>
+              </tr>`).join('')}
+          </tbody>
+        </table>`;
+      host.appendChild(block);
+    });
+    if(animateIn && window.__anime){
+      A({targets:'#view-table .day-block', opacity:[0,1], translateY:[18,0], duration:500, easing:'easeOutCubic', delay:A.stagger(80)});
+      A({targets:'#view-table tbody tr', opacity:[0,1], translateX:[-14,0], duration:400, easing:'easeOutCubic', delay:A.stagger(35, {start:120})});
+    }
+  }
+
+  /* ---------- calendar view ---------- */
+  function renderCalendar(animateIn){
+    const host = document.getElementById('view-cal');
+    host.innerHTML='';
+    if(courses.length===0){ host.innerHTML = emptyHTML(); return; }
+    let minH=24, maxH=0;
+    courses.forEach(c=>{ minH=Math.min(minH,Math.floor(toMin(c.start)/60)); maxH=Math.max(maxH,Math.ceil(toMin(c.end)/60)); });
+    if(minH>maxH){ minH=7; maxH=22; }
+    minH=Math.max(0,minH); maxH=Math.min(24,maxH);
+    const HOUR_H = 56;
+
+    const wrap = document.createElement('div'); wrap.className='cal-wrap';
+    const cal = document.createElement('div'); cal.className='cal';
+    cal.appendChild(cellDiv('corner colhead cell',''));
+    DAYS.forEach(d=> cal.appendChild(cellDiv('colhead cell', d.key)));
+    for(let h=minH; h<maxH; h++){
+      cal.appendChild(cellDiv('timelabel cell', hLabel(h)));
+      DAYS.forEach(d=>{
+        const slot = document.createElement('div');
+        slot.className='slot cell'; slot.style.height=HOUR_H+'px';
+        slot.dataset.day=d.key; slot.dataset.hour=h;
+        cal.appendChild(slot);
+      });
+    }
+    wrap.appendChild(cal); host.appendChild(wrap);
+
+    const slotMap = {};
+    cal.querySelectorAll('.slot').forEach(s=>{ slotMap[s.dataset.day+'_'+s.dataset.hour]=s; });
+    courses.forEach(c=>{
+      c.days.forEach(dk=>{
+        const startMin=toMin(c.start), endMin=toMin(c.end);
+        const startHour=Math.floor(startMin/60);
+        const anchor = slotMap[dk+'_'+startHour]; if(!anchor) return;
+        const offsetTop=(startMin-startHour*60)/60*HOUR_H;
+        const height=Math.max(20,(endMin-startMin)/60*HOUR_H-2);
+        const e=document.createElement('div');
+        e.className='evt';
+        e.style.top=offsetTop+'px'; e.style.height=height+'px';
+        e.style.background=c.color || '#2f6fb0';
+        e.style.opacity='1';
+        e.innerHTML=`<b>${esc(c.name)}</b><span>${fmt(c.start)}${c.prof?' · '+esc(c.prof):''}</span>`;
+        e.title=`${c.name} · ${fmt(c.start)}–${fmt(c.end)}${c.prof?' · '+c.prof:''}`;
+        e.onclick=()=>editCourse(c.id);
+        anchor.appendChild(e);
+      });
+    });
+    // Only animate when the calendar view is actually visible, and always leave
+    // events fully opaque afterward so they never get stuck invisible.
+    const visible = host.classList.contains('on');
+    if(animateIn && visible && window.__anime){
+      A({targets:'#view-cal .colhead', opacity:[0,1], translateY:[-10,0], duration:400, easing:'easeOutCubic', delay:A.stagger(30)});
+      A({targets:'#view-cal .evt', scale:[0.4,1], opacity:[0,1], duration:500, easing:'easeOutBack',
+         delay:A.stagger(40, {start:150}),
+         complete:()=>{ document.querySelectorAll('#view-cal .evt').forEach(el=>el.style.opacity='1'); }});
+    }
+  }
+
+  function hLabel(h){ const ap=h>=12?'p.m.':'a.m.'; let hh=h%12; if(hh===0)hh=12; return hh+' '+ap; }
+  function cellDiv(cls, txt){ const d=document.createElement('div'); d.className=cls; d.textContent=txt; return d; }
+  function esc(s){ return String(s).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
+  function emptyHTML(){ return `<div class="empty"><div class="big" id="emptyEmoji">🗓️</div><p>Aún no hay cursos. Agrega el primero desde el formulario de la izquierda.</p></div>`; }
+  function floatEmpty(){
+    const em = document.getElementById('emptyEmoji');
+    if(em && A) A({targets:em, translateY:[0,-12,0], rotate:[-6,6,-6], duration:2600, loop:true, easing:'easeInOutSine'});
+  }
+
+  function statusLine(){
+    const el=document.getElementById('statusLine');
+    if(courses.length===0){ el.textContent=''; return; }
+    el.textContent = `${courses.length} ${courses.length===1?'curso guardado':'cursos guardados'} · se guardan en este navegador`;
+  }
+
+  /* ---------- toast ---------- */
+  let toastTimer;
+  function toast(msg){
+    const el=document.getElementById('toast');
+    el.textContent=msg; el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer=setTimeout(()=>el.classList.remove('show'), 2200);
+  }
+
+  /* ---------- confetti (canvas) ---------- */
+  const cv = document.getElementById('confetti');
+  const ctx = cv.getContext('2d');
+  function sizeCanvas(){ cv.width=innerWidth; cv.height=innerHeight; }
+  sizeCanvas(); addEventListener('resize', sizeCanvas);
+  function confetti(){
+    const parts=[];
+    const N=120;
+    for(let i=0;i<N;i++){
+      parts.push({
+        x: innerWidth/2 + (Math.random()-0.5)*120,
+        y: innerHeight/2,
+        vx:(Math.random()-0.5)*14,
+        vy:(Math.random()*-16)-4,
+        g:0.42+Math.random()*0.25,
+        size:5+Math.random()*7,
+        color: COLORS[Math.floor(Math.random()*COLORS.length)],
+        rot: Math.random()*Math.PI, vr:(Math.random()-0.5)*0.4,
+        life:0
+      });
+    }
+    let raf;
+    function step(){
+      ctx.clearRect(0,0,cv.width,cv.height);
+      let alive=false;
+      parts.forEach(p=>{
+        p.vy+=p.g; p.x+=p.vx; p.y+=p.vy; p.rot+=p.vr; p.life++;
+        if(p.y<cv.height+30) alive=true;
+        ctx.save();
+        ctx.translate(p.x,p.y); ctx.rotate(p.rot);
+        ctx.fillStyle=p.color; ctx.globalAlpha=Math.max(0,1-p.life/120);
+        ctx.fillRect(-p.size/2,-p.size/2,p.size,p.size*0.6);
+        ctx.restore();
+      });
+      if(alive) raf=requestAnimationFrame(step);
+      else ctx.clearRect(0,0,cv.width,cv.height);
+    }
+    step();
+  }
+
+  /* ---------- render ---------- */
+  function render(animateIn){
+    renderStats(animateIn);
+    renderToday();
+    renderTable(animateIn);
+    renderCalendar(false);
+    renderTasks();
+    renderUpcoming();
+    renderGrades();
+    renderBuilder();
+    renderEnroll();
+    statusLine();
+  }
+
+  /* ================= TAREAS / ENTREGAS ================= */
+  // Se guardan en su propio store: [{id, cid, title, due:'YYYY-MM-DD', done}].
+  const TASK_STORE = 'cursos_tasks_v1';
+  let tasks = (()=>{ try { return JSON.parse(localStorage.getItem(TASK_STORE))||[]; } catch(e){ return []; } })();
+  function saveTasks(){ try { localStorage.setItem(TASK_STORE, JSON.stringify(tasks)); } catch(e){} }
+  function courseById(id){ return courses.find(c=>c.id===id); }
+  function courseColor(id){ const c=courseById(id); return c?c.color:'#857e70'; }
+  function courseName(id){ const c=courseById(id); return c?c.name:'—'; }
+
+  // Junta tareas manuales + evaluaciones del sílabo con fecha, en una lista única.
+  function allDeadlines(){
+    const out = tasks.map(t=>({...t, source:'task'}));
+    courses.forEach(c=>{
+      (c.dates||[]).forEach((d,i)=>{
+        if(!d.when) return;
+        out.push({ id:`ev_${c.id}_${i}`, cid:c.id, title:d.what, due:d.when, done:false, source:'syllabus' });
+      });
+    });
+    return out;
+  }
+
+  function renderTasks(){
+    const host = document.getElementById('view-tasks');
+    const opts = courses.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('');
+    const list = allDeadlines();
+    const today = new Date(); today.setHours(0,0,0,0);
+
+    // agrupar por cercanía
+    const groups = { 'Vencidas':[], 'Hoy':[], 'Esta semana':[], 'Más adelante':[], 'Sin fecha':[] };
+    list.forEach(t=>{
+      if(!t.due){ groups['Sin fecha'].push(t); return; }
+      const dt=new Date(t.due+'T00:00:00'); const days=Math.round((dt-today)/86400000);
+      if(days<0 && !t.done) groups['Vencidas'].push(t);
+      else if(days===0) groups['Hoy'].push(t);
+      else if(days<=7) groups['Esta semana'].push(t);
+      else groups['Más adelante'].push(t);
+    });
+    Object.values(groups).forEach(arr=>arr.sort((a,b)=>(a.due||'9999').localeCompare(b.due||'9999')));
+
+    const groupHtml = Object.entries(groups).filter(([,arr])=>arr.length).map(([name,arr])=>`
+      <div class="task-group">
+        <h4>${name} (${arr.length})</h4>
+        ${arr.map(t=>taskRow(t,today)).join('')}
+      </div>`).join('') || `<div class="tc-empty" style="padding:20px 0">Sin tareas aún. Agrega una arriba o llegan solas desde tus sílabos.</div>`;
+
+    host.innerHTML = `
+      <p class="builder-intro">Tus entregas y evaluaciones en un solo lugar, ordenadas por fecha. Las de tus sílabos aparecen solas 📄.</p>
+      <div class="task-form">
+        <div><label>Tarea / entrega</label><input id="taskTitle" placeholder="Ej. Entrega TF"></div>
+        <div><label>Curso</label><select id="taskCourse">${opts||'<option value="">(sin cursos)</option>'}</select></div>
+        <div><label>Fecha</label><input id="taskDue" type="date"></div>
+        <div><button class="mini-btn" id="taskAdd" style="height:38px">Agregar</button></div>
+      </div>
+      ${groupHtml}
+    `;
+    document.getElementById('taskAdd').onclick=()=>{
+      const title=document.getElementById('taskTitle').value.trim();
+      const cid=document.getElementById('taskCourse').value;
+      const due=document.getElementById('taskDue').value;
+      if(!title){ toast('Escribe la tarea'); return; }
+      tasks.push({ id:uid(), cid, title, due, done:false });
+      saveTasks(); renderTasks(); renderToday(); renderUpcoming();
+    };
+    host.querySelectorAll('input[data-task]').forEach(cb=>cb.onchange=()=>{
+      const t=tasks.find(x=>x.id===cb.dataset.task); if(t){ t.done=cb.checked; saveTasks(); }
+      cb.closest('.task').classList.toggle('done', cb.checked);
+      renderToday();
+    });
+    host.querySelectorAll('[data-tdel]').forEach(b=>b.onclick=()=>{
+      tasks=tasks.filter(x=>x.id!==b.dataset.tdel); saveTasks(); renderTasks(); renderToday(); renderUpcoming();
+    });
+  }
+
+  function taskRow(t, today){
+    const isSyll = t.source==='syllabus';
+    let whenTxt='', badge='';
+    if(t.due){
+      const dt=new Date(t.due+'T00:00:00'); const days=Math.round((dt-today)/86400000);
+      whenTxt = fmtDate(t.due);
+      if(!t.done){
+        if(days<0) badge=`<span class="countdown-badge">venció</span>`;
+        else if(days===0) badge=`<span class="countdown-badge">hoy</span>`;
+        else if(days<=7) badge=`<span class="countdown-badge">en ${days}d</span>`;
+      }
+    }
+    return `<div class="task ${t.done?'done':''}">
+      ${isSyll ? `<span title="Del sílabo">📄</span>` : `<input type="checkbox" data-task="${t.id}" ${t.done?'checked':''}>`}
+      <span class="task-course" style="background:${hexA(courseColor(t.cid),0.15)};color:${courseColor(t.cid)}">${esc(courseName(t.cid))}</span>
+      <span class="task-title">${esc(t.title)}</span>
+      <span class="task-when">${whenTxt} ${badge}</span>
+      ${isSyll ? '' : `<button class="task-del" data-tdel="${t.id}" title="Quitar">✕</button>`}
+    </div>`;
+  }
+  function hexA(hex, a){
+    const h=hex.replace('#',''); const r=parseInt(h.slice(0,2),16),g=parseInt(h.slice(2,4),16),b=parseInt(h.slice(4,6),16);
+    return `rgba(${r},${g},${b},${a})`;
+  }
+
+  /* ================= VISTA HOY ================= */
+  function renderToday(){
+    const host = document.getElementById('view-today');
+    const now = new Date();
+    const today = new Date(now); today.setHours(0,0,0,0);
+    const DAYKEY=['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'];
+    const todayKey = DAYKEY[now.getDay()];
+    const nowMin = now.getHours()*60+now.getMinutes();
+    const FULL={Lun:'lunes',Mar:'martes','Mié':'miércoles',Jue:'jueves',Vie:'viernes','Sáb':'sábado',Dom:'domingo'};
+
+    // clases de hoy
+    const todayClasses = courses.filter(c=>c.days.includes(todayKey)).sort((a,b)=>toMin(a.start)-toMin(b.start));
+    const nextClass = todayClasses.find(c=>toMin(c.start)>nowMin);
+    const ongoing = todayClasses.find(c=>toMin(c.start)<=nowMin && toMin(c.end)>nowMin);
+
+    let heroSub;
+    if(ongoing) heroSub = `Ahora: <b>${esc(ongoing.name)}</b> hasta ${fmt(ongoing.end)}.`;
+    else if(nextClass){ const mins=toMin(nextClass.start)-nowMin; const h=Math.floor(mins/60), mm=mins%60;
+      heroSub = `Próxima clase: <b>${esc(nextClass.name)}</b> a las ${fmt(nextClass.start)} (en ${h?h+'h ':''}${mm}min).`;
+    } else heroSub = todayClasses.length ? 'Ya terminaron tus clases de hoy. 🎉' : 'No tienes clases hoy. 🌤️';
+
+    const classHtml = todayClasses.length ? todayClasses.map(c=>{
+      const isNow = toMin(c.start)<=nowMin && toMin(c.end)>nowMin;
+      return `<div class="tc-item">
+        <span class="tc-dot" style="background:${c.color}"></span>
+        <span class="tc-time">${fmt(c.start)}</span>
+        <span style="flex:1">${esc(c.name)}${c.prof?` <span class="up-course">· ${esc(c.prof)}</span>`:''}</span>
+        ${isNow?'<span class="tc-now">ahora</span>':''}
+      </div>`;
+    }).join('') : `<div class="tc-empty">Sin clases hoy.</div>`;
+
+    // lo que se viene (tareas + evaluaciones + matrícula), próximos 14 días
+    const soon = allDeadlines().filter(t=>t.due && !t.done).map(t=>{
+      const dt=new Date(t.due+'T00:00:00'); return {...t, days:Math.round((dt-today)/86400000)};
+    }).filter(t=>t.days>=0 && t.days<=14).sort((a,b)=>a.due.localeCompare(b.due));
+
+    const soonHtml = soon.length ? soon.slice(0,8).map(t=>{
+      const lbl = t.days===0?'hoy':(t.days===1?'mañana':`en ${t.days}d`);
+      return `<div class="tc-item">
+        <span class="tc-time">${fmtDate(t.due)}</span>
+        <span style="flex:1">${t.source==='syllabus'?'📄 ':''}${esc(t.title)} <span class="up-course">· ${esc(courseName(t.cid))}</span></span>
+        <span class="countdown-badge">${lbl}</span>
+      </div>`;
+    }).join('') : `<div class="tc-empty">Nada pendiente en los próximos 14 días.</div>`;
+
+    // matrícula (si hay etapas próximas)
+    const enr = (typeof enrollSoon==='function') ? enrollSoon() : [];
+    const enrHtml = enr.length ? enr.map(s=>{
+      const lbl = s.days===0?'hoy':(s.days===1?'mañana':`en ${s.days}d`);
+      return `<div class="tc-item"><span class="tc-time">${esc(s.dateLabel)}</span><span style="flex:1">🎓 ${esc(s.name)}</span><span class="countdown-badge">${lbl}</span></div>`;
+    }).join('') : '';
+
+    const fecha = today.toLocaleDateString('es-PE',{weekday:'long',day:'numeric',month:'long'});
+    host.innerHTML = `
+      <div class="today-hero">
+        <div class="th-date">${esc(fecha)}</div>
+        <div class="th-main">Hola 👋 ${courses.length?`tienes ${todayClasses.length} clase${todayClasses.length!==1?'s':''} hoy`:'empieza cargando tus cursos'}</div>
+        <div class="th-sub">${heroSub}</div>
+      </div>
+      <div class="today-cols">
+        <div class="today-card">
+          <h3>📚 Clases de hoy (${FULL[todayKey]})</h3>
+          ${classHtml}
+        </div>
+        <div class="today-card">
+          <h3>⏳ Lo que se viene</h3>
+          ${soonHtml}
+          ${enrHtml?`<h3 style="margin-top:14px">🎓 Matrícula</h3>${enrHtml}`:''}
+        </div>
+      </div>
+    `;
+  }
+
+
+  /* ================= CALCULADORA DE NOTAS ================= */
+  // Escala 0-20, aprobado >= 13 (UPC). Las notas se guardan en c.grades:
+  // [{name, weight(%), score(0-20 o vacío)}].
+  const PASS = 13, MAX_SCORE = 20;
+
+  function defaultGrades(c){
+    // Autollenar desde las evaluaciones del sílabo (c.dates con peso) si existen.
+    const fromSyllabus = (c.dates||[])
+      .map(d=>{
+        const wm = (d.what||'').match(/(\d{1,3})\s*%/);
+        return wm ? { name: d.what.replace(/·?\s*\d{1,3}\s*%/,'').trim() || 'Evaluación', weight:+wm[1], score:'' } : null;
+      })
+      .filter(Boolean);
+    if(fromSyllabus.length) return fromSyllabus;
+    return [{name:'Evaluación 1', weight:'', score:''}];
+  }
+
+  function renderGrades(){
+    const host = document.getElementById('view-grades');
+    if(!courses.length){ host.innerHTML = `<div class="empty"><div class="big">📊</div><p>Agrega cursos para calcular tus notas.</p></div>`; return; }
+    host.innerHTML = `
+      ${semesterSummaryHtml()}
+      <div class="grade-target">
+        🎯 Nota que quiero aprobar con:
+        <input type="number" id="gradeTarget" min="0" max="20" step="0.5" value="${gradeTarget}">
+        <span style="font-weight:400;color:#857e70">(por defecto ${PASS} para aprobar)</span>
+      </div>
+      ${courses.map(c=>gradeCourseHtml(c)).join('')}
+      ${attendanceHtml()}
+    `;
+    document.getElementById('gradeTarget').addEventListener('change', e=>{
+      gradeTarget = Math.max(0, Math.min(MAX_SCORE, parseFloat(e.target.value)||PASS));
+      try { localStorage.setItem('cursos_gradeTarget', gradeTarget); } catch(e){}
+      renderGrades();
+    });
+    wireGradeInputs();
+    wireAttendance();
+  }
+
+  // Promedio proyectado de un curso sobre 20 (si los pesos suman 100), o null.
+  function courseProjected(c){
+    if(!c.grades) c.grades = defaultGrades(c);
+    const totalW = c.grades.reduce((a,r)=>a+(parseFloat(r.weight)||0),0);
+    let acc=0, any=false;
+    c.grades.forEach(r=>{ const s=parseFloat(r.score), w=parseFloat(r.weight)||0; if(!isNaN(s)){ acc+=s*w; any=true; } });
+    if(!any || totalW<=0) return null;
+    return acc/100;
+  }
+
+  // Resumen del semestre: promedio ponderado por créditos (estilo "GPA").
+  function semesterSummaryHtml(){
+    let sumWG=0, sumCred=0, graded=0;
+    courses.forEach(c=>{
+      const p=courseProjected(c);
+      if(p!==null){ const cr=c.credits||1; sumWG+=p*cr; sumCred+=cr; graded++; }
+    });
+    const totalCred = courses.reduce((a,c)=>a+(c.credits||0),0);
+    const wavg = sumCred>0 ? (sumWG/sumCred) : null;
+    const cls = wavg===null?'none':(wavg>=PASS?'pass':'fail');
+    return `<div class="grade-course" style="border-left:4px solid var(--gold)">
+      <div class="grade-head">
+        <span class="gc-name">📈 Promedio del semestre (ponderado por créditos)</span>
+        <span class="gc-avg ${cls}">${wavg!==null?wavg.toFixed(2):'—'} / 20</span>
+      </div>
+      <div class="grade-need">
+        ${wavg!==null
+          ? `Calculado con ${graded} curso(s) que ya tienen notas, sobre ${totalCred} créditos. Se actualiza al llenar notas.`
+          : 'Llena notas abajo para ver tu promedio ponderado del semestre.'}
+      </div>
+    </div>`;
+  }
+
+  /* ================= ASISTENCIA ================= */
+  // Se guarda en c.att = { faltas:N }. Límite de inasistencia: 30% de sesiones/semana*16.
+  const ATT_LIMIT = 0.30, WEEKS = 16;
+  function attendanceHtml(){
+    return `<div class="enroll-sec" style="margin-top:24px">
+      <h3>🗓️ Control de asistencia</h3>
+      <p class="builder-intro">Marca tus faltas por curso. El límite de inasistencia suele ser 30% de las sesiones del ciclo.</p>
+      ${courses.map(c=>{
+        const sessions = (c.days.length||1)*WEEKS;         // sesiones estimadas del ciclo
+        const limit = Math.floor(sessions*ATT_LIMIT);       // faltas permitidas
+        const f = (c.att&&c.att.faltas)||0;
+        const pct = Math.min(100, Math.round(f/Math.max(1,limit)*100));
+        let cls='ok', msg=`Te quedan ${Math.max(0,limit-f)} falta(s) antes del límite (${limit}).`;
+        if(f>=limit){ cls='bad'; msg=`⚠️ Alcanzaste el límite de ${limit} faltas. Riesgo de inhabilitación.`; }
+        else if(f>=limit-1){ cls='warn'; msg=`Cuidado: te queda ${limit-f} falta antes del límite (${limit}).`; }
+        const barColor = cls==='bad'?'var(--accent)':(cls==='warn'?'var(--gold)':'var(--wed)');
+        return `<div class="att-course" data-acid="${c.id}">
+          <div class="att-head">
+            <span class="att-name" style="border-left:4px solid ${c.color};padding-left:8px">${esc(c.name)}</span>
+            <div class="att-ctrl">
+              <button class="att-btn" data-att="-" data-cid="${c.id}">−</button>
+              <span class="att-count">${f}</span>
+              <button class="att-btn" data-att="+" data-cid="${c.id}">+</button>
+              <span class="tc-empty" style="font-style:normal">faltas de ${limit}</span>
+            </div>
+          </div>
+          <div class="att-bar"><div class="att-fill" style="width:${pct}%;background:${barColor}"></div></div>
+          <div class="att-msg ${cls}">${msg}</div>
+        </div>`;
+      }).join('')}
+    </div>`;
+  }
+  function wireAttendance(){
+    const host = document.getElementById('view-grades');
+    host.querySelectorAll('[data-att]').forEach(b=>b.onclick=()=>{
+      const c=courses.find(x=>x.id===b.dataset.cid); if(!c) return;
+      if(!c.att) c.att={faltas:0};
+      c.att.faltas = Math.max(0, c.att.faltas + (b.dataset.att==='+'?1:-1));
+      save(); renderGrades();
+    });
+  }
+
+
+  function gradeCourseHtml(c){
+    if(!c.grades) c.grades = defaultGrades(c);
+    const g = c.grades;
+    const totalW = g.reduce((a,r)=>a+(parseFloat(r.weight)||0),0);
+    // promedio con lo que hay: suma(score*weight)/100 para las que tienen nota
+    let gotW=0, acc=0;
+    g.forEach(r=>{ const s=parseFloat(r.score), w=parseFloat(r.weight)||0; if(!isNaN(s)){ acc += s*w; gotW += w; } });
+    const current = gotW>0 ? (acc/gotW) : null;                 // promedio de lo rendido
+    const projected = totalW>0 ? (acc/100) : null;              // acumulado sobre 20 (si pesos suman 100)
+    const remaining = totalW - gotW;
+
+    // nota necesaria en lo que falta para llegar al objetivo
+    let needMsg = '';
+    if(remaining>0 && totalW>0){
+      const needPts = gradeTarget - (acc/100);                  // puntos que faltan sobre 20
+      const needAvg = needPts / (remaining/100);                // nota promedio requerida en lo restante
+      if(needAvg<=0) needMsg = `Ya aseguraste el objetivo de <b>${gradeTarget}</b> aunque saques 0 en lo que falta. 🎉`;
+      else if(needAvg>MAX_SCORE) needMsg = `<span class="weight-warn">Ya no es alcanzable ${gradeTarget}</span> aunque saques 20 en lo que falta.`;
+      else needMsg = `Necesitas promediar <b>${needAvg.toFixed(1)}</b> en el ${remaining}% restante para llegar a <b>${gradeTarget}</b>.`;
+    } else if(remaining<=0 && projected!==null){
+      needMsg = projected>=gradeTarget ? `Cerraste con <b>${projected.toFixed(1)}</b>. ✓` : `Cerraste con <b>${projected.toFixed(1)}</b>, por debajo de ${gradeTarget}.`;
+    }
+
+    const avgShow = projected!==null ? projected.toFixed(1) : (current!==null? current.toFixed(1)+'*' : '—');
+    const avgCls = projected!==null ? (projected>=PASS?'pass':'fail') : 'none';
+
+    return `<div class="grade-course" data-cid="${c.id}">
+      <div class="grade-head">
+        <span class="gc-name" style="border-left:4px solid ${c.color};padding-left:8px">${esc(c.name)}</span>
+        <span class="gc-avg ${avgCls}">${avgShow} / 20</span>
+      </div>
+      <table class="grade-tbl">
+        <thead><tr><th class="w-name">Evaluación</th><th style="width:80px">Peso %</th><th style="width:80px">Nota</th><th style="width:36px"></th></tr></thead>
+        <tbody>
+          ${g.map((r,i)=>`<tr>
+            <td class="w-name"><input data-cid="${c.id}" data-i="${i}" data-f="name" value="${esc(r.name||'')}" placeholder="Ej. Parcial"></td>
+            <td><input data-cid="${c.id}" data-i="${i}" data-f="weight" type="number" min="0" max="100" value="${r.weight!==''&&r.weight!=null?r.weight:''}" placeholder="%"></td>
+            <td><input data-cid="${c.id}" data-i="${i}" data-f="score" type="number" min="0" max="20" step="0.1" value="${r.score!==''&&r.score!=null?r.score:''}" placeholder="0-20"></td>
+            <td><button class="grade-del" data-cid="${c.id}" data-i="${i}" title="Quitar">✕</button></td>
+          </tr>`).join('')}
+        </tbody>
+      </table>
+      <button class="grade-add" data-cid="${c.id}">+ Agregar evaluación</button>
+      <div class="grade-need">
+        ${totalW!==100 ? `<span class="weight-warn">⚠️ Los pesos suman ${totalW}% (deberían sumar 100%).</span><br>` : ''}
+        ${needMsg}
+      </div>
+    </div>`;
+  }
+
+  function wireGradeInputs(){
+    const host = document.getElementById('view-grades');
+    host.querySelectorAll('input[data-f]').forEach(inp=>{
+      inp.addEventListener('input', ()=>{
+        const c = courses.find(x=>x.id===inp.dataset.cid); if(!c) return;
+        const i = +inp.dataset.i, f = inp.dataset.f;
+        c.grades[i][f] = f==='name' ? inp.value : (inp.value===''? '' : parseFloat(inp.value));
+        save();
+        // recomputar solo el bloque de "necesitas..." sin perder foco: re-render diferido ligero
+        clearTimeout(inp._t);
+        inp._t = setTimeout(()=>updateGradeCourse(c.id), 200);
+      });
+    });
+    host.querySelectorAll('.grade-add').forEach(b=>b.addEventListener('click', ()=>{
+      const c = courses.find(x=>x.id===b.dataset.cid); if(!c) return;
+      c.grades.push({name:'', weight:'', score:''}); save(); renderGrades();
+    }));
+    host.querySelectorAll('.grade-del').forEach(b=>b.addEventListener('click', ()=>{
+      const c = courses.find(x=>x.id===b.dataset.cid); if(!c) return;
+      c.grades.splice(+b.dataset.i,1); if(!c.grades.length) c.grades.push({name:'',weight:'',score:''});
+      save(); renderGrades();
+    }));
+  }
+
+  // Recalcula el promedio y mensaje de un curso sin re-renderizar toda la tabla (mantiene foco).
+  function updateGradeCourse(cid){
+    const c = courses.find(x=>x.id===cid); if(!c) return;
+    const block = document.querySelector(`.grade-course[data-cid="${cid}"]`);
+    if(!block) return;
+    const tmp = document.createElement('div'); tmp.innerHTML = gradeCourseHtml(c);
+    // reemplazar solo el badge de promedio y el bloque "need"
+    block.querySelector('.gc-avg').outerHTML = tmp.querySelector('.gc-avg').outerHTML;
+    block.querySelector('.grade-need').outerHTML = tmp.querySelector('.grade-need').outerHTML;
+  }
+
+  /* ================= ARMADOR DE HORARIOS ================= */
+  // Planes independientes de los cursos "reales". Cada plan tiene secciones
+  // {name, days[], start, end, nrc}. Sirve para probar combinaciones sin cruces.
+  const PLANS_STORE = 'cursos_plans_v1';
+  let plans = (()=>{ try { return JSON.parse(localStorage.getItem(PLANS_STORE)) || null; } catch(e){ return null; } })();
+  if(!plans || !plans.list || !plans.list.length){ plans = { active:0, list:[{name:'Opción A', items:[]}] }; }
+  function savePlans(){ try { localStorage.setItem(PLANS_STORE, JSON.stringify(plans)); } catch(e){} }
+
+  function renderBuilder(){
+    const host = document.getElementById('view-builder');
+    const plan = plans.list[plans.active] || plans.list[0];
+    const pills = plans.list.map((p,i)=>`<div class="plan-pill ${i===plans.active?'on':''}" data-plan="${i}">${esc(p.name)}</div>`).join('')
+      + (plans.list.length<3 ? `<div class="plan-pill add" id="planAdd">+ Nueva opción</div>` : '');
+
+    const clashes = planClashes(plan.items);
+    const totalCred = 0; // el armador no maneja créditos (secciones tentativas)
+    const rows = plan.items.length ? plan.items.map((it,i)=>{
+      const clash = clashes.some(cl=>cl.includes(it.name));
+      return `<tr data-i="${i}" ${clash?'style="background:rgba(255,84,54,0.08)"':''}>
+        <td class="course-name">${esc(it.name)}${it.nrc?` <span class="tag">NRC ${esc(it.nrc)}</span>`:''}</td>
+        <td>${it.days.join(', ')}</td>
+        <td class="time-cell">${fmt(it.start)} – ${fmt(it.end)}</td>
+        <td class="actions"><button class="grade-del" data-del="${i}" title="Quitar">✕</button></td>
+      </tr>`;
+    }).join('') : `<tr><td colspan="4" style="color:#857e70;padding:14px;text-align:center">Aún no agregas secciones a esta opción.</td></tr>`;
+
+    host.innerHTML = `
+      <p class="builder-intro">Prueba combinaciones de secciones (NRC) antes de matricularte. Cada "opción" es un horario tentativo; te aviso si hay cruces. No afecta tus cursos guardados.</p>
+      <div class="plan-tabs">${pills}</div>
+
+      <div class="bld-form">
+        <div><label>Curso / sección</label><input id="bName" placeholder="Ej. Cálculo I"></div>
+        <div><label>NRC (opc.)</label><input id="bNrc" placeholder="2232"></div>
+        <div><label>Inicio</label><input id="bStart" type="time"></div>
+        <div><label>Fin</label><input id="bEnd" type="time"></div>
+        <div><button class="mini-btn" id="bAdd" style="height:38px">Agregar</button></div>
+      </div>
+      <div class="days-pick" id="bDays" style="margin-bottom:14px"></div>
+
+      ${clashes.length ? `<div class="clash-warn">⚠️ Cruce en esta opción: ${clashes.map(esc).join(' · ')}.</div>`
+                       : (plan.items.length? `<div class="clash-ok">✓ Sin cruces en "${esc(plan.name)}".</div>`:'')}
+
+      <table style="width:100%;border-collapse:collapse;margin-top:12px;background:var(--card);border:1px solid var(--line);border-radius:6px;overflow:hidden">
+        <thead><tr>
+          <th style="text-align:left;padding:9px 12px;font-family:'Helvetica Neue',Arial,sans-serif;font-size:10px;text-transform:uppercase;letter-spacing:.06em;background:var(--ink);color:#fff">Curso</th>
+          <th style="text-align:left;padding:9px 12px;font-family:'Helvetica Neue',Arial,sans-serif;font-size:10px;text-transform:uppercase;letter-spacing:.06em;background:var(--ink);color:#fff">Días</th>
+          <th style="text-align:left;padding:9px 12px;font-family:'Helvetica Neue',Arial,sans-serif;font-size:10px;text-transform:uppercase;letter-spacing:.06em;background:var(--ink);color:#fff">Horario</th>
+          <th style="background:var(--ink)"></th>
+        </tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+
+      ${plan.items.length? `<button class="mini-btn" id="planToCourses" style="margin-top:12px">✓ Usar esta opción como mis cursos</button>`:''}
+    `;
+
+    // días
+    const bDays = document.getElementById('bDays');
+    let picked = [];
+    DAYS.forEach(d=>{
+      const el=document.createElement('div'); el.className='day-chip'; el.textContent=d.key;
+      el.onclick=()=>{ el.classList.toggle('on'); if(picked.includes(d.key)) picked=picked.filter(x=>x!==d.key); else picked.push(d.key); };
+      bDays.appendChild(el);
+    });
+
+    // listeners
+    host.querySelectorAll('.plan-pill[data-plan]').forEach(p=>p.onclick=()=>{ plans.active=+p.dataset.plan; savePlans(); renderBuilder(); });
+    const addPill = document.getElementById('planAdd');
+    if(addPill) addPill.onclick=()=>{ plans.list.push({name:'Opción '+String.fromCharCode(65+plans.list.length), items:[]}); plans.active=plans.list.length-1; savePlans(); renderBuilder(); };
+
+    document.getElementById('bAdd').onclick=()=>{
+      const name=document.getElementById('bName').value.trim();
+      const nrc=document.getElementById('bNrc').value.trim();
+      const start=document.getElementById('bStart').value, end=document.getElementById('bEnd').value;
+      if(!name||!start||!end){ toast('Completa curso, inicio y fin'); return; }
+      if(!picked.length){ toast('Elige al menos un día'); return; }
+      if(toMin(end)<=toMin(start)){ toast('La hora de fin debe ser mayor'); return; }
+      plan.items.push({name, nrc, days:[...picked], start, end}); savePlans(); renderBuilder();
+    };
+    host.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{ plan.items.splice(+b.dataset.del,1); savePlans(); renderBuilder(); });
+    const toC = document.getElementById('planToCourses');
+    if(toC) toC.onclick=()=>{
+      if(!confirm(`¿Reemplazar tus cursos guardados con las ${plan.items.length} secciones de "${plan.name}"?`)) return;
+      courses = plan.items.map((it,idx)=>({ id:uid(), name:it.name, prof:it.nrc?('NRC '+it.nrc):'', start:it.start, end:it.end, days:[...it.days], credits:0, color:COLORS[idx%COLORS.length] }));
+      save(); render(true); toast('Cursos actualizados desde el armador');
+      document.querySelector('.tab[data-view="table"]').click();
+    };
+  }
+
+  function planClashes(items){
+    const out=[];
+    for(let i=0;i<items.length;i++) for(let j=i+1;j<items.length;j++){
+      const a=items[i], b=items[j];
+      if(!a.days.some(d=>b.days.includes(d))) continue;
+      if(toMin(a.start)<toMin(b.end) && toMin(b.start)<toMin(a.end)) out.push(`${a.name} ↔ ${b.name}`);
+    }
+    return out;
+  }
+
+  /* ================= EXPORTAR A CALENDARIO (.ics) ================= */
+  function exportICS(){
+    if(!courses.length){ toast('No hay cursos para exportar'); return; }
+    const DAYMAP={Lun:'MO',Mar:'TU','Mié':'WE',Jue:'TH',Vie:'FR','Sáb':'SA',Dom:'SU'};
+    const DAYNUM={Lun:1,Mar:2,'Mié':3,Jue:4,Vie:5,'Sáb':6,Dom:0};
+    const lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Organizador de Cursos//ES','CALSCALE:GREGORIAN'];
+    const pad=n=>String(n).padStart(2,'0');
+    const now=new Date();
+    const stamp=now.getFullYear()+pad(now.getMonth()+1)+pad(now.getDate())+'T'+pad(now.getHours())+pad(now.getMinutes())+'00';
+
+    // Fecha de referencia para la primera ocurrencia semanal: termStart del curso o el próximo día correspondiente.
+    function nextDow(dowNum, from){
+      const d=new Date(from); d.setHours(0,0,0,0);
+      const diff=(dowNum - d.getDay()+7)%7; d.setDate(d.getDate()+diff); return d;
+    }
+    courses.forEach(c=>{
+      const [sh,sm]=c.start.split(':'), [eh,em]=c.end.split(':');
+      c.days.forEach(dk=>{
+        const base = c.termStart ? new Date(c.termStart+'T00:00:00') : new Date();
+        const first = nextDow(DAYNUM[dk], base);
+        const dt=y=>first.getFullYear()+pad(first.getMonth()+1)+pad(first.getDate());
+        lines.push('BEGIN:VEVENT',
+          `UID:${uid()}@organizador`,
+          `DTSTAMP:${stamp}`,
+          `SUMMARY:${icsEsc(c.name)}${c.prof?(' ('+icsEsc(c.prof)+')'):''}`,
+          `DTSTART:${dt()}T${sh}${sm}00`,
+          `DTEND:${dt()}T${eh}${em}00`,
+          `RRULE:FREQ=WEEKLY;COUNT=16;BYDAY=${DAYMAP[dk]}`,
+          'END:VEVENT');
+      });
+      // evaluaciones con fecha
+      (c.dates||[]).forEach(d=>{
+        if(!d.when) return;
+        const ds=d.when.replace(/-/g,'');
+        lines.push('BEGIN:VEVENT',`UID:${uid()}@organizador`,`DTSTAMP:${stamp}`,
+          `SUMMARY:${icsEsc(d.what)} — ${icsEsc(c.name)}`,
+          `DTSTART;VALUE=DATE:${ds}`,`DTEND;VALUE=DATE:${ds}`,'END:VEVENT');
+      });
+    });
+    lines.push('END:VCALENDAR');
+    const blob=new Blob([lines.join('\r\n')],{type:'text/calendar'});
+    const url=URL.createObjectURL(blob);
+    const a=document.createElement('a'); a.href=url; a.download='mi-horario.ics'; a.click();
+    setTimeout(()=>URL.revokeObjectURL(url),5000);
+    toast('📅 Descargado. Ábrelo para importar a Google/Outlook.');
+  }
+  function icsEsc(s){ return String(s).replace(/([,;\\])/g,'\\$1').replace(/\n/g,'\\n'); }
+
+
+
+  /* ================= MATRÍCULA (guía UPC 2026-2) ================= */
+  // Fechas reales de la guía de matrícula. year fijo 2026 (periodo agosto).
+  const ENROLL_YEAR = 2026;
+  const ENROLL_STAGES = [
+    { n:1, name:'Envío de turnos de matrícula preferencial/regular', from:[7,12], to:[7,12] },
+    { n:2, name:'Permisos de matrícula', from:[7,15], to:[7,21] },
+    { n:3, name:'Planificación horaria', from:[7,14], to:[7,15] },
+    { n:4, name:'Matrícula preferencial', from:[7,17], to:[7,17] },
+    { n:5, name:'Matrícula regular', from:[7,18], to:[7,20] },
+    { n:6, name:'Envío de turnos de matrícula complementaria', from:[7,20], to:[7,20] },
+    { n:7, name:'Matrícula complementaria', from:[7,21], to:[7,22] },
+    { n:8, name:'Inicio de clases', from:[7,24], to:[7,24] },
+  ]; // mes 0-based: 7 = agosto
+
+  const ENROLL_REQS = [
+    { id:'cuenta', title:'Verifica el acceso a tu cuenta UPC',
+      desc:'Confirma que tu usuario no esté bloqueado y actualiza tu clave.',
+      link:'https://cerbero.upc.edu.pe/apps/gmailingpregrado/Repositorio/Adjunto/70573/Cambio%20de%20contrase%C3%B1a%20UPC.pdf', linkText:'Actualiza tu contraseña' },
+    { id:'malla', title:'Consulta tu malla curricular',
+      desc:'Verifica en Mi UPC Web los cursos que te corresponde llevar este periodo.',
+      link:'https://estudiante.upc.edu.pe/malla-curricular', linkText:'Ir a Malla curricular' },
+    { id:'planif', title:'Identifica los cursos que llevarás',
+      desc:'Desde tu turno asignado, entra a "Planificación Horaria" y arma tu posible horario.',
+      link:'https://estudiante.upc.edu.pe/login', linkText:'Ir a Planificación Horaria' },
+    { id:'pagos', title:'Ten tus pagos al día',
+      desc:'Regulariza cualquier pago pendiente con la Universidad antes de tu turno.',
+      link:'https://explora.upc.edu.pe/79842-lugares-de-pago/cuales-son-los-medios-de-pago-autorizados?from_search=210768146', linkText:'Infórmate aquí' },
+  ];
+
+  // Guías paso a paso (resumidas de los tutoriales oficiales UPC).
+  const ENROLL_HOWTO = [
+    {
+      id:'planif', ico:'🗓️', title:'Planificación horaria (simular tu horario)',
+      note:'Ojo: planificar NO es matricularte. La matrícula real se hace en "Inscribirse a clases" según tu turno.',
+      steps:[
+        'Entra a Mi UPC Web → sección Matrícula. Desde la fecha/hora de tu turno de planificación, aparece el botón "Planificación horaria".',
+        'Inicia sesión con tu correo UPC. Elige el periodo y el plan de estudios, y pulsa "Crear un nuevo plan".',
+        'En "Proyecciones" verás tus cursos disponibles. Clic en "Ver secciones" para la oferta horaria (usa el engranaje para filtrar columnas).',
+        'Agrega el NRC que quieras con "Agregar curso". El NRC es el identificador de cada sección.',
+        'La vista se divide en 3 paneles: "Encontrar clases" (horarios del curso), "Horario" (simulación) y "Plan" (lo que añadiste).',
+        'Cursos con teoría + práctica/laboratorio salen como "ligadas": guarda AMBOS NRC o la simulación no se completa.',
+        'En "Plan" pulsa "Agregar" y luego "Guardar plan"; ponle nombre. Puedes guardar hasta 3 planes.',
+        'La plataforma no te deja guardar NRC presenciales de otro campus.',
+      ]
+    },
+    {
+      id:'regular', ico:'✍️', title:'Matrícula en línea (inscribirse a clases)',
+      note:'Se hace en matricula.upc.edu.pe a partir de la fecha y hora de tu turno.',
+      steps:[
+        'Entra a matricula.upc.edu.pe → "Inscribirse a clases". Inicia sesión, lee los reglamentos y elige semestre y carrera.',
+        'Si guardaste planes, ábrelos en la pestaña "Planes" y usa "Agregar" o "Agregar todas" para preasignar los cursos.',
+        'Si no tienes planes, ve a "Proyecciones", elige la asignatura y su sección (NRC): verás horario, campus y docente.',
+        'Si hay cruce de horarios, el sistema te muestra un mensaje de conflicto.',
+        'Recuerda: cursos con teoría y práctica/laboratorio requieren matricular ambos NRC ("ligadas").',
+        'En "Resumen" revisa tus NRC y pulsa "Enviar". El estatus pasa de "pendiente" a "inscrito".',
+        'En matrícula regular solo puedes llevar cursos de tu campus; los de otro campus van en la complementaria (considera el traslado).',
+        'Revisa tu horario final en "Horarios y opciones", descárgalo en PDF y espera el correo de confirmación al final del día.',
+      ]
+    },
+  ];
+
+  const ENROLL_GUIDES = [
+    { ico:'▶️', t:'Video: Planificación horaria', url:'https://www.youtube.com/watch?v=dN_6sXgZ2o8' },
+    { ico:'▶️', t:'Video: Matrícula en línea', url:'https://www.youtube.com/watch?v=E6eot0jkxh0' },
+    { ico:'🌐', t:'Más info: matrícula pregrado', url:'https://upc.pe/matriculapregrado' },
+  ];
+  const ENROLL_LINKS = [
+    { t:'Reglamento de estudios', url:'https://sica.upc.edu.pe/publico/reglamentos-upc' },
+    { t:'Política de pensiones', url:'https://www.upc.edu.pe/servicios/becas-creditos-y-cobranzas/politica-de-pensiones/' },
+  ];
+
+  const REQ_STORE = 'cursos_reqs_v1';
+  let reqState = (()=>{ try { return JSON.parse(localStorage.getItem(REQ_STORE))||{}; } catch(e){ return {}; } })();
+
+  function stageDate(y,mo,d){ return new Date(y,mo,d); }
+  function fmtStage(s){
+    const meses=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+    const [fm,fd]=s.from, [tm,td]=s.to;
+    if(fm===tm && fd===td) return `${fd} de ${meses[fm]}`;
+    return `${fd} al ${td} de ${meses[tm]}`;
+  }
+
+  function renderEnroll(){
+    const host = document.getElementById('view-enroll');
+    const today = new Date(); today.setHours(0,0,0,0);
+
+    // etapas con estado (past / current / next / future)
+    let currentFound = false, nextFound = false;
+    const stagesHtml = ENROLL_STAGES.map(s=>{
+      const start = stageDate(ENROLL_YEAR, s.from[0], s.from[1]);
+      const end = stageDate(ENROLL_YEAR, s.to[0], s.to[1]);
+      let state='future', flag='', flagCls='';
+      if(today > end){ state='done'; flag='Listo'; flagCls='past'; }
+      else if(today >= start && today <= end){ state='current'; flag='En curso'; flagCls='now'; currentFound=true; }
+      else if(!currentFound && !nextFound){ state='future'; flag='Próxima'; flagCls='next'; nextFound=true; }
+      const days = Math.round((start-today)/86400000);
+      const sub = state==='future' ? (days>0?`en ${days} día${days>1?'s':''}`:'') : (state==='done'?'ya pasó':'hoy');
+      return `<div class="stage ${state==='done'?'done':''} ${state==='current'?'current':''}">
+        <div class="stage-num">${state==='done'?'✓':s.n}</div>
+        <div class="stage-body">
+          <div class="stage-name">${esc(s.name)}</div>
+          ${flag?`<span class="stage-flag ${flagCls}">${flag}</span>`:''}
+        </div>
+        <div><div class="stage-when">${fmtStage(s)}</div><div class="stage-sub" style="text-align:right">${sub}</div></div>
+      </div>`;
+    }).join('');
+
+    // requisitos con checkbox persistente
+    const reqsHtml = ENROLL_REQS.map(r=>{
+      const on = !!reqState[r.id];
+      return `<div class="req ${on?'checked':''}">
+        <input type="checkbox" data-req="${r.id}" ${on?'checked':''}>
+        <div class="req-body">
+          <div class="req-title">${esc(r.title)}</div>
+          <div class="req-desc">${esc(r.desc)}</div>
+          <a class="req-link" href="${r.link}" target="_blank" rel="noopener">${esc(r.linkText)} →</a>
+        </div>
+      </div>`;
+    }).join('');
+    const doneCount = ENROLL_REQS.filter(r=>reqState[r.id]).length;
+
+    // resumen de carga (conectado a los cursos cargados)
+    const totalCred = courses.reduce((a,c)=>a+(c.credits||0),0);
+    const clashes = findClashes();
+    const loadHtml = `
+      <div class="load-grid">
+        <div class="load-card"><div class="n">${courses.length}</div><div class="l">Cursos cargados</div></div>
+        <div class="load-card"><div class="n">${totalCred}</div><div class="l">Créditos</div></div>
+        <div class="load-card"><div class="n">${doneCount}/${ENROLL_REQS.length}</div><div class="l">Requisitos listos</div></div>
+      </div>
+      ${clashes.length
+        ? `<div class="clash-warn">⚠️ Posible cruce de horario: ${clashes.map(esc).join(' · ')}. Revísalo antes de matricular.</div>`
+        : (courses.length? `<div class="clash-ok">✓ Tus cursos cargados no tienen cruces de horario.</div>` : `<div class="stage-sub">Carga tus cursos en las otras pestañas para revisar cruces y créditos aquí.</div>`)}
+    `;
+
+    const guidesHtml = ENROLL_GUIDES.map(g=>`<a class="guide" href="${g.url}" target="_blank" rel="noopener"><span class="g-ico">${g.ico}</span><span>${esc(g.t)}</span></a>`).join('');
+    const linksHtml = ENROLL_LINKS.map(l=>`<a class="guide" href="${l.url}" target="_blank" rel="noopener"><span class="g-ico">📕</span><span>${esc(l.t)}</span></a>`).join('');
+
+    const howtoHtml = ENROLL_HOWTO.map(h=>`
+      <details class="howto">
+        <summary><span class="ht-ico">${h.ico}</span> ${esc(h.title)} <span class="ht-caret">▸</span></summary>
+        <div class="ht-body">
+          ${h.note?`<p class="ht-note">💡 ${esc(h.note)}</p>`:''}
+          <ol class="ht-steps">${h.steps.map(s=>`<li>${esc(s)}</li>`).join('')}</ol>
+        </div>
+      </details>`).join('');
+
+    host.innerHTML = `
+      <div class="enroll-intro">
+        Guía basada en el <b>calendario de matrícula UPC 2026-2</b> y los tutoriales oficiales. Marca tus requisitos y sigue las etapas.
+        Enlaces oficiales: <a href="https://estudiante.upc.edu.pe/matricula" target="_blank" rel="noopener" style="color:var(--accent-2);font-weight:700">portal de Matrícula</a>.
+      </div>
+
+      <div class="enroll-sec">
+        <h3>📅 Calendario de matrícula</h3>
+        ${stagesHtml}
+      </div>
+
+      <div class="enroll-sec">
+        <h3>✅ Requisitos antes de matricularte</h3>
+        ${reqsHtml}
+      </div>
+
+      <div class="enroll-sec">
+        <h3>🧭 Cómo hacerlo, paso a paso</h3>
+        ${howtoHtml}
+      </div>
+
+      <div class="enroll-sec">
+        <h3>🧮 Tu carga para este periodo</h3>
+        ${loadHtml}
+      </div>
+
+      <div class="enroll-sec">
+        <h3>📚 Videos y reglamentos</h3>
+        <div class="guide-grid">${guidesHtml}${linksHtml}</div>
+      </div>
+    `;
+
+    // listeners de checkbox
+    host.querySelectorAll('input[data-req]').forEach(cb=>{
+      cb.addEventListener('change', ()=>{
+        reqState[cb.dataset.req] = cb.checked;
+        try { localStorage.setItem(REQ_STORE, JSON.stringify(reqState)); } catch(e){}
+        cb.closest('.req').classList.toggle('checked', cb.checked);
+        // actualizar contador de carga sin re-render completo
+        renderEnroll();
+      });
+    });
+  }
+
+  // Detecta cursos con solapamiento de horario el mismo día.
+  function findClashes(){
+    const out = [];
+    for(let i=0;i<courses.length;i++){
+      for(let j=i+1;j<courses.length;j++){
+        const a=courses[i], b=courses[j];
+        const shared = a.days.filter(d=>b.days.includes(d));
+        if(!shared.length) continue;
+        const aS=toMin(a.start), aE=toMin(a.end), bS=toMin(b.start), bE=toMin(b.end);
+        if(aS < bE && bS < aE){ out.push(`${a.name} ↔ ${b.name}`); }
+      }
+    }
+    return out;
+  }
+
+
+  /* ---------- próximas fechas del sílabo ---------- */
+  function renderUpcoming(){
+    const wrap = document.getElementById('upcomingWrap');
+    const list = document.getElementById('upcomingList');
+    const today = new Date(); today.setHours(0,0,0,0);
+    const dated = [];
+    const byWeek = [];
+    courses.forEach(c=>{
+      (c.dates||[]).forEach(d=>{
+        if(d.when){
+          const dt = new Date(d.when+'T00:00:00');
+          if(isNaN(dt)) return;
+          const days = Math.round((dt-today)/86400000);
+          if(days < 0) return; // solo futuras
+          dated.push({ when:d.when, what:d.what, course:c.name, color:c.color, days });
+        } else if(d.week){
+          byWeek.push({ week:d.week, what:d.what, course:c.name, color:c.color });
+        }
+      });
+    });
+    if(!dated.length && !byWeek.length && !enrollSoon().length){ wrap.style.display='none'; list.innerHTML=''; return; }
+    dated.sort((a,b)=>a.when.localeCompare(b.when));
+    byWeek.sort((a,b)=>a.week-b.week);
+    wrap.style.display='block';
+
+    // Próximos hitos de matrícula (con cuenta regresiva)
+    const rowsEnroll = enrollSoon().map(s=>{
+      const label = s.days===0?'¡Hoy!':(s.days===1?'Mañana':`en ${s.days} días`);
+      return `<div class="up-item">
+        <span class="up-when">${esc(s.dateLabel)}</span>
+        <span class="up-in soon">${label}</span>
+        <span class="up-what"><b style="color:var(--accent-2)">🎓 ${esc(s.name)}</b> <span class="up-course">· Matrícula</span></span>
+      </div>`;
+    }).join('');
+
+    const rowsDated = dated.slice(0,10).map(x=>{
+      const label = x.days===0?'Hoy':(x.days===1?'Mañana':`en ${x.days} días`);
+      const cls = x.days<=7?'soon':'later';
+      return `<div class="up-item">
+        <span class="up-when">${fmtDate(x.when)}</span>
+        <span class="up-in ${cls}">${label}</span>
+        <span class="up-what"><b style="color:${x.color}">${esc(x.what)}</b> <span class="up-course">· ${esc(x.course)}</span></span>
+      </div>`;
+    }).join('');
+    const rowsWeek = byWeek.slice(0,10).map(x=>`
+      <div class="up-item">
+        <span class="up-when">Semana ${x.week}</span>
+        <span class="up-in later">por semana</span>
+        <span class="up-what"><b style="color:${x.color}">${esc(x.what)}</b> <span class="up-course">· ${esc(x.course)}</span></span>
+      </div>`).join('');
+    list.innerHTML = rowsEnroll + rowsDated + rowsWeek;
+  }
+
+  // Próximas 3 etapas de matrícula que aún no han terminado.
+  function enrollSoon(){
+    if(typeof ENROLL_STAGES==='undefined') return [];
+    const today=new Date(); today.setHours(0,0,0,0);
+    const meses=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+    return ENROLL_STAGES.map(s=>{
+      const start=new Date(ENROLL_YEAR, s.from[0], s.from[1]);
+      const days=Math.round((start-today)/86400000);
+      return { name:s.name, days, dateLabel:`${s.from[1]} ${meses[s.from[0]]}` , end:new Date(ENROLL_YEAR,s.to[0],s.to[1]) };
+    }).filter(s=> s.end>=today && s.days>=0).slice(0,3);
+  }
+
+  /* ---------- tabs + underline ---------- */
+  const underline = document.getElementById('tabUnderline');
+  function moveUnderline(tab){
+    underline.style.left = tab.offsetLeft+'px';
+    underline.style.width = tab.offsetWidth+'px';
+  }
+  document.querySelectorAll('.tab').forEach(t=>{
+    t.onclick=()=>{
+      document.querySelectorAll('.tab').forEach(x=>x.classList.remove('on'));
+      t.classList.add('on');
+      moveUnderline(t);
+      const v=t.dataset.view;
+      document.getElementById('view-today').classList.toggle('on', v==='today');
+      document.getElementById('view-table').classList.toggle('on', v==='table');
+      document.getElementById('view-cal').classList.toggle('on', v==='cal');
+      document.getElementById('view-tasks').classList.toggle('on', v==='tasks');
+      document.getElementById('view-grades').classList.toggle('on', v==='grades');
+      document.getElementById('view-builder').classList.toggle('on', v==='builder');
+      document.getElementById('view-enroll').classList.toggle('on', v==='enroll');
+      // El toolbar de imprimir/borrar/exportar solo aplica a las vistas de cursos.
+      document.getElementById('mainToolbar').style.display = (v==='table'||v==='cal') ? 'flex' : 'none';
+      if(v==='today') renderToday();
+      else if(v==='table') renderTable(true);
+      else if(v==='cal') renderCalendar(true);
+      else if(v==='tasks') renderTasks();
+      else if(v==='grades') renderGrades();
+      else if(v==='builder') renderBuilder();
+      else if(v==='enroll') renderEnroll();
+    };
+  });
+
+  /* ---------- toolbar ---------- */
+  document.getElementById('exportBtn').onclick = exportICS;
+  document.getElementById('printBtn').onclick = ()=>window.print();
+  document.getElementById('clearBtn').onclick = ()=>{
+    if(courses.length===0) return;
+    if(!confirm('¿Borrar TODOS los cursos? Esta acción no se puede deshacer.')) return;
+    courses=[]; save(); resetForm(); render(true); toast('Todo borrado');
+  };
+
+  /* ---------- theme (dark mode) ---------- */
+  const THEME_KEY = 'cursos_theme';
+  const themeBtn = document.getElementById('themeToggle');
+  function applyTheme(mode){
+    if(mode==='dark'){ document.documentElement.setAttribute('data-theme','dark'); themeBtn.textContent='☀️'; }
+    else { document.documentElement.removeAttribute('data-theme'); themeBtn.textContent='🌙'; }
+  }
+  applyTheme(localStorage.getItem(THEME_KEY) || 'light');
+  themeBtn.onclick = ()=>{
+    const dark = document.documentElement.getAttribute('data-theme')==='dark';
+    const next = dark ? 'light' : 'dark';
+    applyTheme(next);
+    localStorage.setItem(THEME_KEY, next);
+    if(A) A({targets:themeBtn, rotate:[0,360], duration:500, easing:'easeOutBack'});
+  };
+
+  /* ---------- init ---------- */
+  render(true);
+  // Empezamos en la vista "Hoy": el toolbar de cursos no aplica ahí.
+  document.getElementById('mainToolbar').style.display = 'none';
+  requestAnimationFrame(()=>{
+    const active = document.querySelector('.tab.on');
+    if(active) moveUnderline(active);
+  });
+})();
+</script>
+</body>
+</html>
